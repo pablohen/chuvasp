@@ -13,7 +13,6 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as ApiCollectRouteImport } from './routes/api.collect'
 import { Route as ApiHealthRouteImport } from './routes/api.health'
 import { Route as ApiNowRouteImport } from './routes/api.now'
-import { Route as ApiProbeRouteImport } from './routes/api.probe'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -35,25 +34,18 @@ const ApiNowRoute = ApiNowRouteImport.update({
   path: '/api/now',
   getParentRoute: () => rootRouteImport,
 } as any)
-const ApiProbeRoute = ApiProbeRouteImport.update({
-  id: '/api/probe',
-  path: '/api/probe',
-  getParentRoute: () => rootRouteImport,
-} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/api/collect': typeof ApiCollectRoute
   '/api/health': typeof ApiHealthRoute
   '/api/now': typeof ApiNowRoute
-  '/api/probe': typeof ApiProbeRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/api/collect': typeof ApiCollectRoute
   '/api/health': typeof ApiHealthRoute
   '/api/now': typeof ApiNowRoute
-  '/api/probe': typeof ApiProbeRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -61,20 +53,13 @@ export interface FileRoutesById {
   '/api/collect': typeof ApiCollectRoute
   '/api/health': typeof ApiHealthRoute
   '/api/now': typeof ApiNowRoute
-  '/api/probe': typeof ApiProbeRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/api/collect' | '/api/health' | '/api/now' | '/api/probe'
+  fullPaths: '/' | '/api/collect' | '/api/health' | '/api/now'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/api/collect' | '/api/health' | '/api/now' | '/api/probe'
-  id:
-    | '__root__'
-    | '/'
-    | '/api/collect'
-    | '/api/health'
-    | '/api/now'
-    | '/api/probe'
+  to: '/' | '/api/collect' | '/api/health' | '/api/now'
+  id: '__root__' | '/' | '/api/collect' | '/api/health' | '/api/now'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -82,7 +67,6 @@ export interface RootRouteChildren {
   ApiCollectRoute: typeof ApiCollectRoute
   ApiHealthRoute: typeof ApiHealthRoute
   ApiNowRoute: typeof ApiNowRoute
-  ApiProbeRoute: typeof ApiProbeRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -115,13 +99,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiNowRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/api/probe': {
-      id: '/api/probe'
-      path: '/api/probe'
-      fullPath: '/api/probe'
-      preLoaderRoute: typeof ApiProbeRouteImport
-      parentRoute: typeof rootRouteImport
-    }
   }
 }
 
@@ -130,7 +107,6 @@ const rootRouteChildren: RootRouteChildren = {
   ApiCollectRoute: ApiCollectRoute,
   ApiHealthRoute: ApiHealthRoute,
   ApiNowRoute: ApiNowRoute,
-  ApiProbeRoute: ApiProbeRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
