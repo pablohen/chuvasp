@@ -1,0 +1,63 @@
+/* App-wide rules Mantine style props can't reach. */
+
+/* MapLibre's attribution links are only a shade off their text: underline them
+   (two classes, since maplibre-gl.css loads after this file). */
+.maplibregl-ctrl.maplibregl-ctrl-attrib a {
+  text-decoration: underline;
+}
+
+/* Popups follow the colour scheme instead of MapLibre's fixed white (two
+   classes, since maplibre-gl.css loads after this file). */
+.maplibregl-popup .maplibregl-popup-content {
+  background: var(--mantine-color-body);
+  color: var(--mantine-color-text);
+  border-radius: var(--mantine-radius-md);
+  box-shadow: var(--mantine-shadow-md);
+  padding: 10px 12px;
+  /* On short screens the popup scrolls instead of running under the header
+	   or the phone sheet (45dvh). */
+  max-height: calc(55dvh - var(--app-shell-header-height, 56px) - 24px);
+  overflow-y: auto;
+}
+/* The tip is a border triangle; only the side facing the content is coloured.
+   The popup root carries both classes; doubling them outranks maplibre-gl.css,
+   which loads after this file with the same single-class selectors. */
+.maplibregl-popup.maplibregl-popup-anchor-bottom .maplibregl-popup-tip,
+.maplibregl-popup.maplibregl-popup-anchor-bottom-left .maplibregl-popup-tip,
+.maplibregl-popup.maplibregl-popup-anchor-bottom-right .maplibregl-popup-tip {
+  border-top-color: var(--mantine-color-body);
+}
+.maplibregl-popup.maplibregl-popup-anchor-top .maplibregl-popup-tip,
+.maplibregl-popup.maplibregl-popup-anchor-top-left .maplibregl-popup-tip,
+.maplibregl-popup.maplibregl-popup-anchor-top-right .maplibregl-popup-tip {
+  border-bottom-color: var(--mantine-color-body);
+}
+.maplibregl-popup.maplibregl-popup-anchor-left .maplibregl-popup-tip {
+  border-right-color: var(--mantine-color-body);
+}
+.maplibregl-popup.maplibregl-popup-anchor-right .maplibregl-popup-tip {
+  border-left-color: var(--mantine-color-body);
+}
+.maplibregl-popup .maplibregl-popup-close-button {
+  color: var(--mantine-color-dimmed);
+  font-size: 18px;
+  padding: 0 6px;
+}
+
+/* The map's marks, for the legend. Same values as bands.ts. */
+:root {
+  --rain-1: #6aabf1;
+  --rain-2: #338ced;
+  --rain-3: #2370cd;
+  --rain-4: #1757ac;
+  --rain-5: #0e3d7e;
+  --rain-neutral: #6b6b6b;
+}
+[data-mantine-color-scheme="dark"] {
+  --rain-1: #1757ac;
+  --rain-2: #2370cd;
+  --rain-3: #519ced;
+  --rain-4: #84b9f3;
+  --rain-5: #cce3fd;
+  --rain-neutral: #a3a3a3;
+}

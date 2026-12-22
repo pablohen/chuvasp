@@ -1,0 +1,9 @@
+# Local stand-in for Atlas: MONGODB_URI="mongodb://localhost:27019".
+# Port 27019, so it can run next to FocosBR's (27018) and GeoparqueBR's (27017).
+services:
+  mongo:
+    image: mongo:8
+    ports: ["127.0.0.1:27019:27017"]
+    volumes: [mongo-data:/data/db]
+volumes:
+  mongo-data:

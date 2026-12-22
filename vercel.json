@@ -1,0 +1,10 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "bunVersion": "1.4.x",
+  "schedules": {
+    "collect": {
+      "schedule": "*/15 * * * *",
+      "path": "/api/collect"
+    }
+  }
+}

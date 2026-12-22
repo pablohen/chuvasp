@@ -1,0 +1,150 @@
+import { describe, expect, it } from "bun:test";
+import sibh1 from "./fixtures/sibh-1h.json";
+import sibh6 from "./fixtures/sibh-6h.json";
+import sibh24 from "./fixtures/sibh-24h.json";
+import { METRO_CITIES } from "./metro";
+import { parseRain, rainUrl } from "./sibh";
+
+const real = { 1: sibh1, 6: sibh6, 24: sibh24 };
+
+/** One São Paulo station as SIBH sends it. */
+const station = (over: Record<string, unknown> = {}) => ({
+  station_prefix_id: "1",
+  station_name: "Teste",
+  station_owner: "SAISP",
+  cod_ibge: "3550308",
+  latitude: "-23.55",
+  longitude: "-46.63",
+  measurement_gap: 10,
+  value: 1,
+  max_date: "2026-12-22T21:00:00.000Z",
+  ...over,
+});
+type Part = Record<string, unknown>;
+const raw = (w: { h1?: Part[]; h6?: Part[]; h24?: Part[] }) => ({
+  1: { measurements: (w.h1 ?? [{}]).map(station) },
+  6: { measurements: (w.h6 ?? [{}]).map(station) },
+  24: { measurements: (w.h24 ?? []).map(station) },
+});
+const one = (value1: number, value6: number, value24: number) =>
+  parseRain(
+    raw({
+      h1: [{ value: value1 }],
+      h6: [{ value: value6 }],
+      h24: [{ value: value24 }],
+    }),
+  )[0];
+
+describe("METRO_CITIES", () => {
+  it("covers the 39 municipalities", () => {
+    expect(METRO_CITIES.size).toBe(39);
+    expect(METRO_CITIES.get("3550308")).toBe("São Paulo");
+  });
+});
+
+describe("rainUrl", () => {
+  it("asks for rain stations over the window", () => {
+    expect(rainUrl(6)).toBe(
+      "https://cth.daee.sp.gov.br/sibh/api/v2/measurements/now?station_type_id=2&hours=6",
+    );
+  });
+});
+
+describe("parseRain", () => {
+  const stations = parseRain(real);
+  const byId = new Map(stations.map((s) => [s.id, s]));
+
+  it("keeps only metro stations, once each", () => {
+    expect(stations).toHaveLength(10);
+    expect(byId.size).toBe(10);
+    expect(byId.has("3")).toBe(false);
+  });
+
+  it("merges the three windows by station", () => {
+    const s = byId.get("200");
+    expect(s?.h1).toBe(7.2);
+    expect(s?.h6).toBe(7.2);
+    expect(s?.h24).toBe(9.8);
+    expect(s?.city).toBe("Osasco");
+  });
+
+  it("rounds away SIBH's floating-point noise", () => {
+    expect(byId.get("920")?.h1).toBe(1.4);
+  });
+
+  it("marks a station silent in the last hour as null, not zero", () => {
+    expect(byId.get("96")?.h1).toBeNull();
+    expect(byId.get("96")?.h24).toBe(11.8);
+  });
+
+  it("keeps a reported zero", () => {
+    expect(byId.get("27")?.h1).toBe(0);
+  });
+
+  it("parses positions and the newest reading time", () => {
+    const [s] = parseRain(
+      raw({
+        h1: [{ max_date: "2026-12-22T21:00:00.000Z" }],
+        h6: [{ max_date: "2026-12-22T20:50:00.000Z" }],
+        h24: [{ max_date: "2026-12-22T20:50:00.000Z" }],
+      }),
+    );
+    expect([s?.lat, s?.lon]).toEqual([-23.55, -46.63]);
+    expect(s?.lastAt.toISOString()).toBe("2026-12-22T21:00:00.000Z");
+  });
+
+  it("gives daily stations a 24-hour total only", () => {
+    expect(byId.get("29162")).toMatchObject({ h1: null, h6: null, h24: 1.2 });
+  });
+
+  it("treats impossible totals as missing", () => {
+    expect(one(201, 401, 701)).toMatchObject({ h1: null, h6: null, h24: null });
+    expect(one(-1, -1, -1)).toMatchObject({ h1: null, h6: null, h24: null });
+    expect(one(200, 400, 700)).toMatchObject({ h1: 200, h6: 400, h24: 700 });
+  });
+
+  it("distrusts the longer windows that contain an impossible total", () => {
+    expect(one(350, 350, 350)).toMatchObject({ h1: null, h6: null, h24: null });
+    expect(one(10, 450, 450)).toMatchObject({ h1: 10, h6: null, h24: null });
+  });
+
+  it("throws when any window has no metro stations", () => {
+    const full = { h1: [{}], h6: [{}], h24: [{}] };
+    for (const window of ["h1", "h6", "h24"])
+      expect(() => parseRain(raw({ ...full, [window]: [] }))).toThrow(
+        "no metro stations",
+      );
+  });
+
+  it("throws when the response changes shape", () => {
+    expect(() => parseRain({ ...real, 6: { data: [] } })).toThrow();
+    expect(() => parseRain({ ...real, 1: "<html>" })).toThrow();
+  });
+
+  it("drops one malformed station and keeps the rest", () => {
+    const parsed = parseRain(
+      raw({
+        h24: [
+          { station_prefix_id: "1" },
+          { station_prefix_id: "2" },
+          { station_prefix_id: "3", latitude: null },
+        ],
+      }),
+    );
+    expect(parsed.map((s) => s.id)).toEqual(["1", "2"]);
+  });
+
+  it("throws when most stations are malformed", () => {
+    expect(() =>
+      parseRain(
+        raw({
+          h24: [
+            { station_prefix_id: "1" },
+            { station_prefix_id: "2", value: "x" },
+            { station_prefix_id: "3", value: "x" },
+          ],
+        }),
+      ),
+    ).toThrow("malformed");
+  });
+});

@@ -1,0 +1,390 @@
+import "maplibre-gl/dist/maplibre-gl.css";
+import { useComputedColorScheme } from "@mantine/core";
+import type { FeatureCollection, Point } from "geojson";
+import {
+  type CircleLayerSpecification,
+  type ExpressionSpecification,
+  type GeoJSONSource,
+  Map as MapLibreMap,
+  Marker,
+  NavigationControl,
+  Popup,
+  ScaleControl,
+  setWorkerUrl,
+  type StyleSpecification,
+} from "maplibre-gl";
+import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?url";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { shortMoment } from "~/lib/dates";
+import { autoHideAttribution } from "~/lib/map-attribution";
+import { HALO, NEUTRAL, RAIN_COLORS, type Scheme } from "../bands";
+import type { Station } from "../schemas";
+import { type Band, bandOf, rainOf, shortName } from "../view";
+import type { RainWindow } from "../windows";
+import { MapNotice } from "./MapNotice";
+
+// MapLibre resolves its worker relative to its own module URL, which breaks
+// once Vite rebundles it; point it at the published worker instead.
+setWorkerUrl(workerUrl);
+
+/** OpenFreeMap's styles, free and keyless. */
+const STYLE_URL = {
+  light: "https://tiles.openfreemap.org/styles/liberty",
+  dark: "https://tiles.openfreemap.org/styles/dark",
+} as const;
+/** Stands in when OpenFreeMap can't be reached: the stations still show. */
+const plainStyle = (scheme: Scheme): StyleSpecification => ({
+  version: 8,
+  sources: {},
+  layers: [
+    {
+      id: "background",
+      type: "background",
+      paint: { "background-color": scheme === "dark" ? "#0c0c0c" : "#f8f4f0" },
+    },
+  ],
+});
+/** The metro area: [west, south, east, north]. */
+const METRO_BOUNDS: [number, number, number, number] = [
+  -47.25, -24.1, -45.65, -23.15,
+];
+const SOURCE = "stations";
+const LAYER = "stations";
+const STATION_ZOOM = 12;
+
+/** The panel covers the left on desktop and the bottom 45% on phones. */
+function panelPadding(container: HTMLElement) {
+  return container.clientWidth >= 768
+    ? { left: 372, top: 16, right: 16, bottom: 16 }
+    : { left: 8, top: 8, right: 8, bottom: window.innerHeight * 0.45 + 8 };
+}
+
+/** Drawing order and paint key: silent -1, dry 0, then the rain bands. */
+const level = (band: Band) =>
+  band === "silent" ? -1 : band === "dry" ? 0 : band;
+
+type Props = { level: number; mm: number };
+
+function toFeatures(
+  stations: Station[],
+  w: RainWindow,
+): FeatureCollection<Point, Props> {
+  return {
+    type: "FeatureCollection",
+    features: stations.map((s) => {
+      const mm = rainOf(s, w);
+      return {
+        type: "Feature",
+        id: Number(s.id),
+        geometry: { type: "Point", coordinates: [s.lon, s.lat] },
+        properties: { id: s.id, level: level(bandOf(mm, w)), mm: mm ?? -1 },
+      };
+    }),
+  };
+}
+
+function circlePaint(scheme: Scheme): CircleLayerSpecification["paint"] {
+  const neutral = NEUTRAL[scheme];
+  const rain = RAIN_COLORS[scheme];
+  const byLevel = (
+    silent: string | number,
+    dry: string | number,
+    bands: readonly (string | number)[],
+  ): ExpressionSpecification =>
+    [
+      "match",
+      ["get", "level"],
+      -1,
+      silent,
+      0,
+      dry,
+      ...bands.slice(0, 4).flatMap((v, i) => [i + 1, v]),
+      bands[4],
+    ] as unknown as ExpressionSpecification;
+  return {
+    "circle-color": byLevel(neutral, neutral, rain),
+    "circle-opacity": byLevel(0, 1, [1, 1, 1, 1, 1]),
+    "circle-stroke-color": byLevel(
+      neutral,
+      HALO[scheme],
+      rain.map(() => HALO[scheme]),
+    ),
+    "circle-stroke-width": 1.5,
+    "circle-radius": [
+      "interpolate",
+      ["linear"],
+      ["zoom"],
+      8,
+      byLevel(2.5, 2.5, [4.5, 5.5, 6.5, 8, 9.5]),
+      13,
+      byLevel(5, 5, [9, 10, 12, 14, 16]),
+    ],
+  };
+}
+
+const NUMBER = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 1 });
+const amount = (mm: number | null) =>
+  mm === null ? "sem dados" : `${NUMBER.format(mm)} mm`;
+
+/** Popup body, built from DOM nodes and text: names come from SIBH. */
+function popupContent(s: Station): HTMLElement {
+  const el = <K extends keyof HTMLElementTagNameMap>(
+    tag: K,
+    text: string,
+    style: Partial<CSSStyleDeclaration> = {},
+  ) => {
+    const node = document.createElement(tag);
+    node.textContent = text;
+    Object.assign(node.style, style);
+    return node;
+  };
+  const dimmed = { color: "var(--mantine-color-dimmed)" };
+  const root = document.createElement("div");
+  root.style.font = "13px/1.45 var(--mantine-font-family)";
+  root.append(
+    el("div", shortName(s.name, s.city), {
+      fontWeight: "700",
+      fontSize: "14px",
+      paddingRight: "14px",
+    }),
+    el("div", `${s.city} · ${s.owner}`, dimmed),
+  );
+  const rows = document.createElement("dl");
+  Object.assign(rows.style, {
+    display: "grid",
+    gridTemplateColumns: "auto 1fr",
+    gap: "2px 12px",
+    margin: "8px 0",
+  });
+  for (const [label, mm] of [
+    ["Última 1 h", s.h1],
+    ["Últimas 6 h", s.h6],
+    ["Últimas 24 h", s.h24],
+  ] as const)
+    rows.append(
+      el("dt", label, dimmed),
+      el("dd", amount(mm), { margin: "0", fontWeight: "600" }),
+    );
+  root.append(
+    rows,
+    el(
+      "div",
+      `Última leitura: ${shortMoment(new Date(s.lastAt))} (Brasília)`,
+      dimmed,
+    ),
+  );
+  return root;
+}
+
+type MapProps = {
+  stations: Station[];
+  window: RainWindow;
+  selected: Station | undefined;
+  onSelect: (id: string | undefined) => void;
+  /** The visitor's position; `nonce` changes on every request. */
+  visitor: { lat: number; lon: number; nonce: number } | null;
+};
+
+/** Rain map. Browser-only: load it through React.lazy behind <ClientOnly>. */
+export default function RainMap({
+  stations,
+  window: rainWindow,
+  selected,
+  onSelect,
+  visitor,
+}: MapProps) {
+  const containerRef = useRef<HTMLDivElement>(null);
+  const mapRef = useRef<MapLibreMap | null>(null);
+  const popupRef = useRef<Popup | null>(null);
+  const popupBody = useRef<HTMLElement | null>(null);
+  const [ready, setReady] = useState(false);
+  const [plain, setPlain] = useState(false);
+  // Client-only component: read the scheme now, not after an effect.
+  const scheme = useComputedColorScheme("light", {
+    getInitialValueInEffect: false,
+  });
+  const styleScheme = useRef(scheme);
+  const features = useMemo(
+    () => toFeatures(stations, rainWindow),
+    [stations, rainWindow],
+  );
+  // The latest props, for handlers registered once.
+  const latest = useRef({ features, onSelect, selected });
+  latest.current = { features, onSelect, selected };
+
+  useEffect(() => {
+    if (!containerRef.current) return;
+    const map = new MapLibreMap({
+      container: containerRef.current,
+      style: STYLE_URL[styleScheme.current],
+      bounds: METRO_BOUNDS,
+      fitBoundsOptions: { padding: panelPadding(containerRef.current) },
+      attributionControl: {
+        compact: true,
+        customAttribution:
+          'Chuva: <a href="https://cth.daee.sp.gov.br/sibh/" target="_blank" rel="noreferrer">SIBH / SP Águas</a>',
+      },
+      locale: {
+        "NavigationControl.ZoomIn": "Aproximar",
+        "NavigationControl.ZoomOut": "Afastar",
+        "Popup.Close": "Fechar",
+      },
+    });
+    mapRef.current = map;
+    map.addControl(new NavigationControl({ showCompass: false }), "top-right");
+    map.addControl(new ScaleControl({ unit: "metric" }), "bottom-right");
+
+    let cancelAutoHide = () => {};
+    map.on("load", () => {
+      cancelAutoHide = autoHideAttribution(map.getContainer());
+    });
+    let styled = false;
+    map.on("error", () => {
+      // Once a style is in, errors are single tiles: nothing to replace.
+      if (styled) return;
+      styled = true;
+      setPlain(true);
+      map.setStyle(plainStyle(styleScheme.current));
+    });
+    // Not "load", which waits for every basemap tile.
+    map.on("style.load", () => {
+      styled = true;
+      // A theme swap brings the layer along.
+      if (map.getSource(SOURCE)) return;
+      map.addSource(SOURCE, {
+        type: "geojson",
+        data: latest.current.features,
+      });
+      map.addLayer({
+        id: LAYER,
+        type: "circle",
+        source: SOURCE,
+        paint: circlePaint(styleScheme.current),
+        // The wettest on top.
+        layout: { "circle-sort-key": ["get", "mm"] },
+      });
+      setReady(true);
+    });
+    map.on("click", LAYER, (e) => {
+      // Features come topmost first.
+      const id = e.features?.[0]?.properties?.id;
+      if (id !== undefined) latest.current.onSelect(String(id));
+    });
+    map.on("mouseenter", LAYER, () => {
+      map.getCanvas().style.cursor = "pointer";
+    });
+    map.on("mouseleave", LAYER, () => {
+      map.getCanvas().style.cursor = "";
+    });
+    return () => {
+      cancelAutoHide();
+      setReady(false);
+      popupRef.current = null;
+      mapRef.current = null;
+      map.remove();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!ready) return;
+    mapRef.current?.getSource<GeoJSONSource>(SOURCE)?.setData(features);
+  }, [ready, features]);
+
+  // The theme changed: swap the basemap and carry our layer over.
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!ready || !map || styleScheme.current === scheme) return;
+    styleScheme.current = scheme;
+    map.setStyle(STYLE_URL[scheme], {
+      transformStyle: (previous, next) => {
+        const source = previous?.sources[SOURCE];
+        const layer = previous?.layers.find((l) => l.id === LAYER);
+        if (!source || layer?.type !== "circle") return next;
+        return {
+          ...next,
+          sources: { ...next.sources, [SOURCE]: source },
+          layers: [...next.layers, { ...layer, paint: circlePaint(scheme) }],
+        };
+      },
+    });
+  }, [ready, scheme]);
+
+  // Open the selected station once per selection: refreshed readings must
+  // not move the map.
+  const selectedId = selected?.id;
+  useEffect(() => {
+    const map = mapRef.current;
+    const station = latest.current.selected;
+    if (!ready || !map || !selectedId || !station) return;
+    const at: [number, number] = [station.lon, station.lat];
+    const body = document.createElement("div");
+    body.append(popupContent(station));
+    popupBody.current = body;
+    const popup = new Popup({
+      maxWidth: "280px",
+      anchor: "bottom",
+      offset: 10,
+      closeOnClick: false,
+    })
+      .setLngLat(at)
+      .setDOMContent(body)
+      .addTo(map);
+    popup.on("close", () => {
+      // Closed by the visitor, not replaced by another station.
+      if (popupRef.current === popup) latest.current.onSelect(undefined);
+    });
+    popupRef.current = popup;
+    const container = map.getContainer();
+    const padding = panelPadding(container);
+    const visible = container.clientHeight - padding.top - padding.bottom;
+    map.easeTo({
+      center: at,
+      zoom: Math.max(map.getZoom(), STATION_ZOOM),
+      padding,
+      // Leave room for the popup above the station.
+      offset: [0, Math.max(0, visible / 2 - 32)],
+      duration: 600,
+    });
+    return () => {
+      popupRef.current = null;
+      popup.remove();
+    };
+  }, [ready, selectedId]);
+
+  // New readings: setDOMContent would steal the keyboard focus.
+  useEffect(() => {
+    if (selected) popupBody.current?.replaceChildren(popupContent(selected));
+  }, [selected]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!ready || !map || !visitor) return;
+    const at: [number, number] = [visitor.lon, visitor.lat];
+    const marker = new Marker({ color: "#c2255c" }).setLngLat(at).addTo(map);
+    marker.getElement().setAttribute("aria-label", "Sua localização");
+    map.easeTo({
+      center: at,
+      zoom: STATION_ZOOM,
+      padding: panelPadding(map.getContainer()),
+      duration: 800,
+    });
+    return () => {
+      marker.remove();
+    };
+  }, [ready, visitor]);
+
+  return (
+    <>
+      <section
+        ref={containerRef}
+        style={{ position: "absolute", inset: 0 }}
+        aria-label="Mapa da chuva"
+      />
+      {plain && (
+        <MapNotice>
+          O mapa de fundo não carregou. As estações continuam visíveis.
+        </MapNotice>
+      )}
+    </>
+  );
+}
