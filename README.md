@@ -33,6 +33,7 @@ bun run dev            # http://localhost:3000
 The map is empty until the first collection. Trigger one with your `CRON_SECRET`:
 
 ```sh
+set -a; . ./.env; set +a
 curl -X POST -H "Authorization: Bearer $CRON_SECRET" localhost:3000/api/collect
 ```
 

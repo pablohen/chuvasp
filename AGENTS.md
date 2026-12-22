@@ -22,6 +22,7 @@ Before calling a change done, run the format check (`bun fmt --check`), lint, ty
 
 - Bun only: no pnpm, Vitest or Biome. Never name a script `check`, `lint` or `fmt`, or Bun runs it instead of the built-in tool.
 - No `engines.node` in `package.json`: Vercel would run the functions on Node.
+- Vercel runs Bun 1.4, not 1.5 ([why](docs/platform-check.md)): no 1.5-only APIs in deployed code.
 - Vercel region `gru1`. Database `chuvasp`.
 - Interface in Brazilian Portuguese; code and URLs in English.
 - Server-only code lives in `*.server.ts` and is imported lazily from routes.
