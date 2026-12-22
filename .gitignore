@@ -1,0 +1,11 @@
+node_modules
+.output
+.tanstack
+.nitro
+dist
+.env
+.env.*
+!.env.example
+.vercel
+.cache
+*.tsbuildinfo

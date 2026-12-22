@@ -32,15 +32,15 @@ Items marked **(call)** were chosen while writing this design, not requested. Th
 
 ## Decisions already made
 
-| Topic | Decision |
-|---|---|
-| Framework | TanStack Start |
-| Database | MongoDB, on Atlas in São Paulo |
-| Runtime | Bun 1.5, if Vercel really runs it (see step 1) |
-| Hosting | Vercel, region `gru1` |
-| UI | Mantine, Phosphor icons, MapLibre |
-| First screen | The whole city, with a "near me" button |
-| Repository | Separate from FocosBR; code is copied, not shared |
+| Topic        | Decision                                          |
+| ------------ | ------------------------------------------------- |
+| Framework    | TanStack Start                                    |
+| Database     | MongoDB, on Atlas in São Paulo                    |
+| Runtime      | Bun 1.5, if Vercel really runs it (see step 1)    |
+| Hosting      | Vercel, region `gru1`                             |
+| UI           | Mantine, Phosphor icons, MapLibre                 |
+| First screen | The whole city, with a "near me" button           |
+| Repository   | Separate from FocosBR; code is copied, not shared |
 
 Tooling **(call)**: `bun install`, `bun test`, `bun check`, `bun lint` and `bun fmt`, replacing pnpm, Vitest and Biome for this project only. Vite and Nitro build the app.
 
@@ -48,15 +48,15 @@ Tooling **(call)**: `bun install`, `bun test`, `bun check`, `bun lint` and `bun 
 
 All were requested on 2026-12-22 from a computer in Brazil. None has been tested from Vercel. Most are undocumented, so every response is validated with Zod.
 
-| Source | Endpoint | Notes |
-|---|---|---|
-| Rain | `https://cth.daee.sp.gov.br/sibh/api/v2/measurements/now?station_type_id=2&hours=H` | H = 1, 6, 24. Stations are under `measurements`; `value` is the total in mm |
-| Levels | Same, with `station_type_id=1&hours=24` | 676 stations statewide. `value` is an average, and units and reference heights vary |
-| Station history | `.../api/v2/measurements?station_prefix_ids[]=N&start_date&end_date&group_type=hour` | Fetched only when a station is opened. Verified 2026-12-20, not rechecked |
-| CEMADEN alerts | `https://painelalertas.cemaden.gov.br/wsAlertas2` | All Brazil; filter by `codibge` |
-| INMET warnings | `https://apiprevmet3.inmet.gov.br/avisos/ativos` | Groups `hoje` and `futuro`; `poligono` is GeoJSON inside a string; filter by `geocodes` |
-| CGE floods | `https://www.cgesp.org/v3/alagamentos.jsp?dataBusca=DD/MM/YYYY` | HTML; **city of São Paulo only**; `robots.txt` allows `/v3/` |
-| Flood-risk areas | GeoSampa WFS: `geoportal:mancha_inundacao_5`, `_25`, `_100` | City of São Paulo only; layer names confirmed |
+| Source           | Endpoint                                                                             | Notes                                                                                   |
+| ---------------- | ------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------- |
+| Rain             | `https://cth.daee.sp.gov.br/sibh/api/v2/measurements/now?station_type_id=2&hours=H`  | H = 1, 6, 24. Stations are under `measurements`; `value` is the total in mm             |
+| Levels           | Same, with `station_type_id=1&hours=24`                                              | 676 stations statewide. `value` is an average, and units and reference heights vary     |
+| Station history  | `.../api/v2/measurements?station_prefix_ids[]=N&start_date&end_date&group_type=hour` | Fetched only when a station is opened. Verified 2026-12-20, not rechecked               |
+| CEMADEN alerts   | `https://painelalertas.cemaden.gov.br/wsAlertas2`                                    | All Brazil; filter by `codibge`                                                         |
+| INMET warnings   | `https://apiprevmet3.inmet.gov.br/avisos/ativos`                                     | Groups `hoje` and `futuro`; `poligono` is GeoJSON inside a string; filter by `geocodes` |
+| CGE floods       | `https://www.cgesp.org/v3/alagamentos.jsp?dataBusca=DD/MM/YYYY`                      | HTML; **city of São Paulo only**; `robots.txt` allows `/v3/`                            |
+| Flood-risk areas | GeoSampa WFS: `geoportal:mancha_inundacao_5`, `_25`, `_100`                          | City of São Paulo only; layer names confirmed                                           |
 
 What the check showed:
 
@@ -95,13 +95,13 @@ Browser -> /api/stations/:id -> SIBH (cached 10 min)
 
 A separate database named `chuvasp`, never FocosBR's.
 
-| Collection | Contents | Rules |
-|---|---|---|
-| `stations` | id, name, type, owner, municipality, position, reporting interval | Updated on each run |
-| `snapshots` | run time, and per station: 1, 6 and 24-hour rain or level, and last reading time | One document per run; deleted after 7 days |
-| `warnings` | source, id, severity, event, area, start, end | Kept |
-| `floods` | date, zone, district, street, direction, reference, start, end, status, position, precision | Kept |
-| `sources` | last attempt, last success, last error | One document per source |
+| Collection  | Contents                                                                                    | Rules                                      |
+| ----------- | ------------------------------------------------------------------------------------------- | ------------------------------------------ |
+| `stations`  | id, name, type, owner, municipality, position, reporting interval                           | Updated on each run                        |
+| `snapshots` | run time, and per station: 1, 6 and 24-hour rain or level, and last reading time            | One document per run; deleted after 7 days |
+| `warnings`  | source, id, severity, event, area, start, end                                               | Kept                                       |
+| `floods`    | date, zone, district, street, direction, reference, start, end, status, position, precision | Kept                                       |
+| `sources`   | last attempt, last success, last error                                                      | One document per source                    |
 
 - A missing reading is stored as `null`, never `0`.
 - A flood's id comes from its date, street, direction, reference and start time. A second read therefore updates it, for example when it ends.
@@ -112,11 +112,11 @@ A separate database named `chuvasp`, never FocosBR's.
 
 CGE gives a street and a reference, usually a cross street, with no coordinates. **(call)** A script downloads São Paulo's named streets from OpenStreetMap once. It normalises names (`AV`, `R`, `PROF`, accents) and finds where the two streets meet.
 
-| Precision | Meaning | Display |
-|---|---|---|
-| `intersection` | Both streets found and they meet | Point |
-| `street` | Only the main street was found | Highlighted street, labelled "local aproximado" |
-| `none` | No match | List only, with a count beside the map |
+| Precision      | Meaning                          | Display                                         |
+| -------------- | -------------------------------- | ----------------------------------------------- |
+| `intersection` | Both streets found and they meet | Point                                           |
+| `street`       | Only the main street was found   | Highlighted street, labelled "local aproximado" |
+| `none`         | No match                         | List only, with a count beside the map          |
 
 This avoids depending on a geocoding service. Streets that share a name are resolved by CGE's district; if that is still ambiguous, the result is `none`.
 
@@ -145,13 +145,13 @@ Colours must pass the dataviz palette check in light and dark modes, and never b
 
 ## Failure behaviour
 
-| Situation | What people see |
-|---|---|
-| One source fails | Its last data, its age and a warning |
-| Snapshot older than 45 minutes | A page-wide "dados desatualizados" notice |
-| MongoDB is unreachable | An error with a retry button, never an empty dry map |
-| CGE says there are no floods | "Nenhum alagamento registrado pelo CGE" |
-| CGE's page changes shape | Treated as a failure, not as zero floods |
+| Situation                      | What people see                                      |
+| ------------------------------ | ---------------------------------------------------- |
+| One source fails               | Its last data, its age and a warning                 |
+| Snapshot older than 45 minutes | A page-wide "dados desatualizados" notice            |
+| MongoDB is unreachable         | An error with a retry button, never an empty dry map |
+| CGE says there are no floods   | "Nenhum alagamento registrado pelo CGE"              |
+| CGE's page changes shape       | Treated as a failure, not as zero floods             |
 
 CGE's page has its own "no records" message. Zero floods is accepted only when that message is present.
 
@@ -174,11 +174,11 @@ Each step ends deployed and usable.
 
 Step 1 decides these:
 
-| Check | If it fails |
-|---|---|
+| Check                                 | If it fails                                                         |
+| ------------------------------------- | ------------------------------------------------------------------- |
 | `bunVersion: "1.5.x"` really runs 1.5 | Use the documented `1.4.x`; keep 1.5-only APIs out of deployed code |
-| The MongoDB driver works on Bun | Run the functions on Node and keep Bun for tooling |
-| Every source answers from `gru1` | Collect that source from another host that can reach it |
+| The MongoDB driver works on Bun       | Run the functions on Node and keep Bun for tooling                  |
+| Every source answers from `gru1`      | Collect that source from another host that can reach it             |
 
 `engines.node` stays out of `package.json`, because it makes Vercel choose Node over Bun.
 
