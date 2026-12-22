@@ -71,3 +71,27 @@ export function nearest(
 export function isStale(snapshotAt: string | null, nowMs: number): boolean {
   return !snapshotAt || nowMs - Date.parse(snapshotAt) > STALE_AFTER_MS;
 }
+
+/** "agora", "há 12 min", "há 2 h", "há 3 dias". */
+export function formatAgo(iso: string, nowMs: number): string {
+  const minutes = Math.floor((nowMs - Date.parse(iso)) / 60_000);
+  if (minutes < 1) return "agora";
+  if (minutes < 60) return `há ${minutes} min`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `há ${hours} h`;
+  const days = Math.floor(hours / 24);
+  return days === 1 ? "há 1 dia" : `há ${days} dias`;
+}
+
+const plain = (s: string) =>
+  s
+    .normalize("NFD")
+    .replace(/\p{M}/gu, "")
+    .replace(/[^a-z]/gi, "")
+    .toLowerCase();
+
+/** "Osasco (Córrego Bussocaba)" in Osasco is just "Córrego Bussocaba". */
+export function shortName(name: string, city: string): string {
+  const [, prefix, inner] = /^([^(]+)\((.+)\)$/.exec(name) ?? [];
+  return prefix && inner && plain(prefix) === plain(city) ? inner : name;
+}

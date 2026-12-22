@@ -1,0 +1,63 @@
+import { describe, expect, it } from "bun:test";
+import { resolveNearMe } from "./near-me";
+import type { Station } from "./schemas";
+
+const SE = { lat: -23.5503, lon: -46.6339 };
+/** Stations going north from Sé, about 1.1 km apart, listed farthest first. */
+const stations: Station[] = [7, 6, 5, 4, 3, 2, 1].map((n) => ({
+  id: String(n),
+  name: "Teste",
+  owner: "SAISP",
+  city: "São Paulo",
+  lat: SE.lat + n / 100,
+  lon: SE.lon,
+  gap: 10,
+  lastAt: "2026-12-22T21:00:00.000Z",
+  h1: 0,
+  h6: 0,
+  h24: 0,
+}));
+
+describe("resolveNearMe", () => {
+  it("lists the 5 nearest stations, closest first", () => {
+    const result = resolveNearMe(SE, stations);
+    if (result.kind !== "ok") throw new Error(result.text);
+    expect(result.at).toEqual(SE);
+    expect(result.stations.map((n) => n.station.id)).toEqual([
+      "1",
+      "2",
+      "3",
+      "4",
+      "5",
+    ]);
+  });
+
+  it("says so when the visitor is far from every station", () => {
+    expect(resolveNearMe({ lat: -22.9, lon: -43.2 }, stations)).toEqual({
+      kind: "message",
+      text: "Você parece estar fora da Grande São Paulo.",
+    });
+  });
+
+  it("explains a refused location", () => {
+    expect(resolveNearMe({ errorCode: 1 }, stations)).toEqual({
+      kind: "message",
+      text: "Localização não autorizada. O mapa continua como estava.",
+    });
+  });
+
+  it("explains an unavailable location or a timeout", () => {
+    for (const errorCode of [2, 3] as const)
+      expect(resolveNearMe({ errorCode }, stations)).toEqual({
+        kind: "message",
+        text: "Não foi possível obter sua localização. Tente de novo.",
+      });
+  });
+
+  it("waits for the readings", () => {
+    expect(resolveNearMe(SE, [])).toEqual({
+      kind: "message",
+      text: "Os dados ainda não carregaram.",
+    });
+  });
+});

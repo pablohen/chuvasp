@@ -3,9 +3,11 @@ import { RainSearchSchema, type Station } from "./schemas";
 import {
   bandOf,
   distanceKm,
+  formatAgo,
   isStale,
   nearest,
   rainOf,
+  shortName,
   visibleStations,
   wettest,
 } from "./view";
@@ -93,6 +95,33 @@ describe("isStale", () => {
     expect(isStale("2026-12-22T20:15:00Z", now)).toBe(false);
     expect(isStale("2026-12-22T20:14:00Z", now)).toBe(true);
     expect(isStale(null, now)).toBe(true);
+  });
+});
+
+describe("formatAgo", () => {
+  const now = Date.parse("2026-12-22T21:00:00Z");
+  it("reads naturally at each scale", () => {
+    expect(formatAgo("2026-12-22T20:59:40Z", now)).toBe("agora");
+    expect(formatAgo("2026-12-22T21:00:30Z", now)).toBe("agora");
+    expect(formatAgo("2026-12-22T20:48:00Z", now)).toBe("há 12 min");
+    expect(formatAgo("2026-12-22T18:10:00Z", now)).toBe("há 2 h");
+    expect(formatAgo("2026-12-21T20:00:00Z", now)).toBe("há 1 dia");
+    expect(formatAgo("2026-12-19T20:00:00Z", now)).toBe("há 3 dias");
+  });
+});
+
+describe("shortName", () => {
+  it("drops the city SIBH repeats in the name", () => {
+    expect(shortName("Osasco (Córrego Bussocaba)", "Osasco")).toBe(
+      "Córrego Bussocaba",
+    );
+    expect(shortName("Biritiba-Mirim (AT-22 Jusante)", "Biritiba Mirim")).toBe(
+      "AT-22 Jusante",
+    );
+  });
+  it("keeps other names whole", () => {
+    expect(shortName("Mirante (norte)", "São Paulo")).toBe("Mirante (norte)");
+    expect(shortName("Vila Mariana", "São Paulo")).toBe("Vila Mariana");
   });
 });
 
