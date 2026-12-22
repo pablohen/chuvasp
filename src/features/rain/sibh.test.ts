@@ -22,8 +22,8 @@ const station = (over: Record<string, unknown> = {}) => ({
 });
 type Part = Record<string, unknown>;
 const raw = (w: { h1?: Part[]; h6?: Part[]; h24?: Part[] }) => ({
-  1: { measurements: (w.h1 ?? []).map(station) },
-  6: { measurements: (w.h6 ?? []).map(station) },
+  1: { measurements: (w.h1 ?? [{}]).map(station) },
+  6: { measurements: (w.h6 ?? [{}]).map(station) },
   24: { measurements: (w.h24 ?? []).map(station) },
 });
 const one = (value1: number, value6: number, value24: number) =>
@@ -103,8 +103,17 @@ describe("parseRain", () => {
     expect(one(200, 400, 700)).toMatchObject({ h1: 200, h6: 400, h24: 700 });
   });
 
-  it("throws when there are no metro stations", () => {
-    expect(() => parseRain(raw({}))).toThrow("no metro stations");
+  it("distrusts the longer windows that contain an impossible total", () => {
+    expect(one(350, 350, 350)).toMatchObject({ h1: null, h6: null, h24: null });
+    expect(one(10, 450, 450)).toMatchObject({ h1: 10, h6: null, h24: null });
+  });
+
+  it("throws when any window has no metro stations", () => {
+    const full = { h1: [{}], h6: [{}], h24: [{}] };
+    for (const window of ["h1", "h6", "h24"])
+      expect(() => parseRain(raw({ ...full, [window]: [] }))).toThrow(
+        "no metro stations",
+      );
   });
 
   it("throws when the response changes shape", () => {

@@ -11,6 +11,7 @@ import {
   Popup,
   ScaleControl,
   setWorkerUrl,
+  type StyleSpecification,
 } from "maplibre-gl";
 import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?url";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -20,6 +21,7 @@ import { HALO, NEUTRAL, RAIN_COLORS, type Scheme } from "../bands";
 import type { Station } from "../schemas";
 import { type Band, bandOf, rainOf, shortName } from "../view";
 import type { RainWindow } from "../windows";
+import { MapNotice } from "./MapNotice";
 
 // MapLibre resolves its worker relative to its own module URL, which breaks
 // once Vite rebundles it; point it at the published worker instead.
@@ -30,6 +32,18 @@ const STYLE_URL = {
   light: "https://tiles.openfreemap.org/styles/liberty",
   dark: "https://tiles.openfreemap.org/styles/dark",
 } as const;
+/** Stands in when OpenFreeMap can't be reached: the stations still show. */
+const plainStyle = (scheme: Scheme): StyleSpecification => ({
+  version: 8,
+  sources: {},
+  layers: [
+    {
+      id: "background",
+      type: "background",
+      paint: { "background-color": scheme === "dark" ? "#0c0c0c" : "#f8f4f0" },
+    },
+  ],
+});
 /** The metro area: [west, south, east, north]. */
 const METRO_BOUNDS: [number, number, number, number] = [
   -47.25, -24.1, -45.65, -23.15,
@@ -182,7 +196,9 @@ export default function RainMap({
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MapLibreMap | null>(null);
   const popupRef = useRef<Popup | null>(null);
+  const popupBody = useRef<HTMLElement | null>(null);
   const [ready, setReady] = useState(false);
+  const [plain, setPlain] = useState(false);
   // Client-only component: read the scheme now, not after an effect.
   const scheme = useComputedColorScheme("light", {
     getInitialValueInEffect: false,
@@ -221,6 +237,20 @@ export default function RainMap({
     let cancelAutoHide = () => {};
     map.on("load", () => {
       cancelAutoHide = autoHideAttribution(map.getContainer());
+    });
+    let styled = false;
+    map.on("error", () => {
+      // Once a style is in, errors are single tiles: nothing to replace.
+      if (styled) return;
+      styled = true;
+      setPlain(true);
+      map.setStyle(plainStyle(styleScheme.current));
+    });
+    // Not "load", which waits for every basemap tile.
+    map.on("style.load", () => {
+      styled = true;
+      // A theme swap brings the layer along.
+      if (map.getSource(SOURCE)) return;
       map.addSource(SOURCE, {
         type: "geojson",
         data: latest.current.features,
@@ -287,6 +317,9 @@ export default function RainMap({
     const station = latest.current.selected;
     if (!ready || !map || !selectedId || !station) return;
     const at: [number, number] = [station.lon, station.lat];
+    const body = document.createElement("div");
+    body.append(popupContent(station));
+    popupBody.current = body;
     const popup = new Popup({
       maxWidth: "280px",
       anchor: "bottom",
@@ -294,7 +327,7 @@ export default function RainMap({
       closeOnClick: false,
     })
       .setLngLat(at)
-      .setDOMContent(popupContent(station))
+      .setDOMContent(body)
       .addTo(map);
     popup.on("close", () => {
       // Closed by the visitor, not replaced by another station.
@@ -318,8 +351,9 @@ export default function RainMap({
     };
   }, [ready, selectedId]);
 
+  // New readings: setDOMContent would steal the keyboard focus.
   useEffect(() => {
-    if (selected) popupRef.current?.setDOMContent(popupContent(selected));
+    if (selected) popupBody.current?.replaceChildren(popupContent(selected));
   }, [selected]);
 
   useEffect(() => {
@@ -340,10 +374,17 @@ export default function RainMap({
   }, [ready, visitor]);
 
   return (
-    <section
-      ref={containerRef}
-      style={{ position: "absolute", inset: 0 }}
-      aria-label="Mapa da chuva"
-    />
+    <>
+      <section
+        ref={containerRef}
+        style={{ position: "absolute", inset: 0 }}
+        aria-label="Mapa da chuva"
+      />
+      {plain && (
+        <MapNotice>
+          O mapa de fundo não carregou. As estações continuam visíveis.
+        </MapNotice>
+      )}
+    </>
   );
 }

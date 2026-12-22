@@ -133,7 +133,9 @@ function Readings({
           />
         ) : (
           <Text size="sm" c="dimmed">
-            Nenhuma estação registrou chuva nesta janela.
+            {silent === visible.length
+              ? "Nenhuma estação enviou dados nesta janela."
+              : "Nenhuma estação com dados registrou chuva nesta janela."}
           </Text>
         )}
       </Stack>

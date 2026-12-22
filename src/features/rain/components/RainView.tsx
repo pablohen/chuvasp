@@ -9,6 +9,7 @@ import type { RainSearch, Station } from "../schemas";
 import { useNow } from "../use-now";
 import { rainOf, visibleStations } from "../view";
 import type { RainWindow } from "../windows";
+import { MapBoundary } from "./MapNotice";
 import { NearMe } from "./NearMe";
 import { RainPanel } from "./RainPanel";
 
@@ -79,15 +80,17 @@ export function RainView({ search, onSearchChange }: Props) {
           style={{ overflow: "hidden" }}
         >
           <ClientOnly fallback={MAP_FALLBACK}>
-            <Suspense fallback={MAP_FALLBACK}>
-              <RainMap
-                stations={stations}
-                window={w}
-                selected={selected}
-                onSelect={select}
-                visitor={visitor}
-              />
-            </Suspense>
+            <MapBoundary>
+              <Suspense fallback={MAP_FALLBACK}>
+                <RainMap
+                  stations={stations}
+                  window={w}
+                  selected={selected}
+                  onSelect={select}
+                  visitor={visitor}
+                />
+              </Suspense>
+            </MapBoundary>
           </ClientOnly>
           <RainPanel
             data={data}

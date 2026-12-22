@@ -58,6 +58,8 @@ function readWindow(raw: unknown, hours: RainWindow): Map<string, RawStation> {
     throw new Error(
       `SIBH ${hours} h: ${malformed} of ${measurements.length} stations malformed`,
     );
+  if (stations.size === 0)
+    throw new Error(`SIBH ${hours} h: no metro stations`);
   return stations;
 }
 
@@ -65,7 +67,7 @@ function total(station: RawStation | undefined, hours: RainWindow) {
   if (!station) return null;
   // Once-a-day stations say nothing about the last hours.
   if (hours < 24 && station.measurement_gap >= DAILY_GAP) return null;
-  if (station.value < 0 || station.value > MAX_MM[hours]) return null;
+  if (station.value < 0) return null;
   return Math.round(station.value * 10) / 10;
 }
 
@@ -79,9 +81,12 @@ export function parseRain(raw: Record<RainWindow, unknown>): StationReading[] {
   const h1 = readWindow(raw[1], 1);
   const h6 = readWindow(raw[6], 6);
   const h24 = readWindow(raw[24], 24);
-  if (h24.size === 0) throw new Error("SIBH: no metro stations");
   return [...h24.values()].map((s) => {
     const id = s.station_prefix_id;
+    // An impossible total also spoils the longer windows, which contain it.
+    const broken1 = (h1.get(id)?.value ?? 0) > MAX_MM[1];
+    const broken6 = broken1 || (h6.get(id)?.value ?? 0) > MAX_MM[6];
+    const broken24 = broken6 || s.value > MAX_MM[24];
     const dates = [s, h6.get(id), h1.get(id)].flatMap((w) =>
       w ? [Date.parse(w.max_date)] : [],
     );
@@ -94,9 +99,9 @@ export function parseRain(raw: Record<RainWindow, unknown>): StationReading[] {
       lon: s.longitude,
       gap: s.measurement_gap,
       lastAt: new Date(Math.max(...dates)),
-      h1: total(h1.get(id), 1),
-      h6: total(h6.get(id), 6),
-      h24: total(s, 24),
+      h1: broken1 ? null : total(h1.get(id), 1),
+      h6: broken6 ? null : total(h6.get(id), 6),
+      h24: broken24 ? null : total(s, 24),
     };
   });
 }
