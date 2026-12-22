@@ -1,6 +1,6 @@
 # ChuvaSP: design
 
-Status: draft, waiting for approval. Written 2026-12-22.
+Status: approved 2026-12-22.
 
 ChuvaSP is a live map of rain and floods in the São Paulo metro area. It is a sibling of FocosBR, which does the same for fire hotspots.
 
