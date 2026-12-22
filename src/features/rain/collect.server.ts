@@ -1,5 +1,6 @@
 import type { Db } from "mongodb";
-import { parseRain, type RainWindow, rainUrl } from "./sibh";
+import { parseRain, rainUrl } from "./sibh";
+import type { RainWindow } from "./windows";
 
 /** One collection run. TTL-deleted after 7 days. */
 export type SnapshotDoc = {

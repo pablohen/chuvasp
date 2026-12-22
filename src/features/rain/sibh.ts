@@ -1,8 +1,6 @@
 import { z } from "zod";
 import { METRO_CITIES } from "./metro";
-
-/** Accumulation windows, in hours. */
-export type RainWindow = 1 | 6 | 24;
+import { DAILY_GAP, type RainWindow } from "./windows";
 
 export type StationReading = {
   /** SIBH's station_prefix_id. */
@@ -26,8 +24,6 @@ export const rainUrl = (hours: RainWindow) =>
 
 /** Totals above these are a broken gauge, not rain. */
 const MAX_MM: Record<RainWindow, number> = { 1: 200, 6: 400, 24: 700 };
-/** Stations that report once a day say nothing about the last hours. */
-export const DAILY_GAP = 1440;
 
 const ResponseSchema = z.object({ measurements: z.array(z.unknown()) });
 
@@ -67,6 +63,7 @@ function readWindow(raw: unknown, hours: RainWindow): Map<string, RawStation> {
 
 function total(station: RawStation | undefined, hours: RainWindow) {
   if (!station) return null;
+  // Once-a-day stations say nothing about the last hours.
   if (hours < 24 && station.measurement_gap >= DAILY_GAP) return null;
   if (station.value < 0 || station.value > MAX_MM[hours]) return null;
   return Math.round(station.value * 10) / 10;
