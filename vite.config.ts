@@ -13,14 +13,7 @@ export default defineConfig({
     // São Paulo: next to the users, the database and the data sources.
     nitro({
       preset: process.env.VERCEL ? "vercel" : "bun",
-      vercel: {
-        functions: {
-          // Nitro reads "1.5.x" in vercel.json as "bun1.x", which Vercel runs as 1.3.
-          runtime: "bun1.5.x",
-          regions: ["gru1"],
-          maxDuration: 60,
-        },
-      },
+      vercel: { functions: { regions: ["gru1"], maxDuration: 60 } },
     }),
     viteReact(),
   ],
