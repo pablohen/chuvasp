@@ -32,15 +32,15 @@ Items marked **(call)** were chosen while writing this design, not requested. Th
 
 ## Decisions already made
 
-| Topic        | Decision                                          |
-| ------------ | ------------------------------------------------- |
-| Framework    | TanStack Start                                    |
-| Database     | MongoDB, on Atlas in São Paulo                    |
-| Runtime      | Bun 1.5, if Vercel really runs it (see step 1)    |
-| Hosting      | Vercel, region `gru1`                             |
-| UI           | Mantine, Phosphor icons, MapLibre                 |
-| First screen | The whole city, with a "near me" button           |
-| Repository   | Separate from FocosBR; code is copied, not shared |
+| Topic        | Decision                                                             |
+| ------------ | -------------------------------------------------------------------- |
+| Framework    | TanStack Start                                                       |
+| Database     | MongoDB, on Atlas in São Paulo                                       |
+| Runtime      | Bun 1.4 on Vercel, 1.5 elsewhere ([tested](../../platform-check.md)) |
+| Hosting      | Vercel, region `gru1`                                                |
+| UI           | Mantine, Phosphor icons, MapLibre                                    |
+| First screen | The whole city, with a "near me" button                              |
+| Repository   | Separate from FocosBR; code is copied, not shared                    |
 
 Tooling **(call)**: `bun install`, `bun test`, `bun check`, `bun lint` and `bun fmt`, replacing pnpm, Vitest and Biome for this project only. Vite and Nitro build the app.
 

@@ -12,4 +12,19 @@ Nitro knows only `1.4.x` and `1.x`, so it turned `1.5.x` into the generic `bun1.
 
 Bun 1.5 is still used for development, tests and CI. Keep 1.5-only APIs out of deployed code until Vercel offers 1.5.
 
-Still to check: MongoDB and the data sources from `gru1`, which need the project's environment variables.
+MongoDB driver 8 connects to Atlas (`sa-east-1`) from Bun 1.4.5.
+
+## Data sources from `gru1`
+
+One request each, from a preview function. All answered 200.
+
+| Source                  | Size   | Time   |
+| ----------------------- | ------ | ------ |
+| SIBH rain, 1 h          | 474 kB | 202 ms |
+| SIBH river levels, 24 h | 360 kB | 596 ms |
+| Cemaden alerts          | 4 kB   | 100 ms |
+| INMET warnings          | 279 kB | 426 ms |
+| CGE floods              | 25 kB  | 42 ms  |
+| GeoSampa                | 253 kB | 210 ms |
+
+The route that ran this test was removed afterwards.
