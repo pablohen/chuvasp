@@ -6,10 +6,10 @@ const SIBH = "https://cth.daee.sp.gov.br/sibh/api/v2/measurements/now";
 export const Route = createFileRoute("/api/probe")({
   server: {
     handlers: {
-      POST: async ({ request }) => {
-        const { isAuthorized } = await import("~/lib/auth.server");
-        if (!isAuthorized(request, process.env.CRON_SECRET))
-          return new Response("Unauthorized", { status: 401 });
+      GET: async () => {
+        // Previews sit behind Vercel's login; nowhere else.
+        if (process.env.VERCEL_ENV !== "preview")
+          return new Response("Not found", { status: 404 });
         const today = new Date().toLocaleDateString("pt-BR", {
           timeZone: "America/Sao_Paulo",
         });
