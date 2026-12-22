@@ -19,6 +19,9 @@ export function useNow() {
     queryFn: ({ signal }) => fetchNow(signal),
     refetchInterval: REFRESH_MS,
     staleTime: 30_000,
+    // The server already waits 5 s for the database: with the default three
+    // retries, an outage would take half a minute to show.
+    retry: 1,
   });
   return {
     data: query.data,

@@ -43,3 +43,21 @@
   font-size: 18px;
   padding: 0 6px;
 }
+
+/* The map's marks, for the legend. Same values as bands.ts. */
+:root {
+  --rain-1: #6aabf1;
+  --rain-2: #338ced;
+  --rain-3: #2370cd;
+  --rain-4: #1757ac;
+  --rain-5: #0e3d7e;
+  --rain-neutral: #6b6b6b;
+}
+[data-mantine-color-scheme="dark"] {
+  --rain-1: #1757ac;
+  --rain-2: #2370cd;
+  --rain-3: #519ced;
+  --rain-4: #84b9f3;
+  --rain-5: #cce3fd;
+  --rain-neutral: #a3a3a3;
+}

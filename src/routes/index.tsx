@@ -1,12 +1,22 @@
-import { Container, Title } from "@mantine/core";
 import { createFileRoute } from "@tanstack/react-router";
+import { RainView } from "~/features/rain/components/RainView";
+import { RainSearchSchema } from "~/features/rain/schemas";
 
-export const Route = createFileRoute("/")({ component: Home });
+/** The map; its window and selected station live in the query. */
+export const Route = createFileRoute("/")({
+  validateSearch: RainSearchSchema,
+  component: MapPage,
+});
 
-function Home() {
+function MapPage() {
+  const search = Route.useSearch();
+  const navigate = Route.useNavigate();
   return (
-    <Container py="xl">
-      <Title order={1}>ChuvaSP</Title>
-    </Container>
+    <RainView
+      search={search}
+      onSearchChange={(patch) =>
+        navigate({ search: (s) => ({ ...s, ...patch }), replace: true })
+      }
+    />
   );
 }
