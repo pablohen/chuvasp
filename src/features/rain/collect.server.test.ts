@@ -121,6 +121,13 @@ describe.skipIf(!process.env.MONGODB_TEST_URI)("collectRain", () => {
     });
   });
 
+  it("fails when SIBH answers 200 without JSON", async () => {
+    const html = (async () =>
+      new Response("<html>manutenção</html>")) as unknown as typeof fetch;
+    expect((await collectRain(db, AT, html)).ok).toBe(false);
+    expect(await snapshots()).toHaveLength(0);
+  });
+
   it("records a first run that fails", async () => {
     await collectRain(db, AT, sibh({ 1: 2 }));
     expect(await source()).toMatchObject({
