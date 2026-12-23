@@ -13,6 +13,8 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as ApiCollectRouteImport } from './routes/api.collect'
 import { Route as ApiHealthRouteImport } from './routes/api.health'
 import { Route as ApiNowRouteImport } from './routes/api.now'
+import { Route as ApiFloodsIndexRouteImport } from './routes/api.floods.index'
+import { Route as ApiFloodsDayRouteImport } from './routes/api.floods.$day'
 import { Route as ApiStationsIdRouteImport } from './routes/api.stations.$id'
 
 const IndexRoute = IndexRouteImport.update({
@@ -35,6 +37,16 @@ const ApiNowRoute = ApiNowRouteImport.update({
   path: '/api/now',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiFloodsIndexRoute = ApiFloodsIndexRouteImport.update({
+  id: '/api/floods/',
+  path: '/api/floods/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiFloodsDayRoute = ApiFloodsDayRouteImport.update({
+  id: '/api/floods/$day',
+  path: '/api/floods/$day',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiStationsIdRoute = ApiStationsIdRouteImport.update({
   id: '/api/stations/$id',
   path: '/api/stations/$id',
@@ -46,14 +58,18 @@ export interface FileRoutesByFullPath {
   '/api/collect': typeof ApiCollectRoute
   '/api/health': typeof ApiHealthRoute
   '/api/now': typeof ApiNowRoute
+  '/api/floods/$day': typeof ApiFloodsDayRoute
   '/api/stations/$id': typeof ApiStationsIdRoute
+  '/api/floods/': typeof ApiFloodsIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/api/collect': typeof ApiCollectRoute
   '/api/health': typeof ApiHealthRoute
   '/api/now': typeof ApiNowRoute
+  '/api/floods/$day': typeof ApiFloodsDayRoute
   '/api/stations/$id': typeof ApiStationsIdRoute
+  '/api/floods': typeof ApiFloodsIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -61,21 +77,38 @@ export interface FileRoutesById {
   '/api/collect': typeof ApiCollectRoute
   '/api/health': typeof ApiHealthRoute
   '/api/now': typeof ApiNowRoute
+  '/api/floods/$day': typeof ApiFloodsDayRoute
   '/api/stations/$id': typeof ApiStationsIdRoute
+  '/api/floods/': typeof ApiFloodsIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
-    '/' | '/api/collect' | '/api/health' | '/api/now' | '/api/stations/$id'
+    | '/'
+    | '/api/collect'
+    | '/api/health'
+    | '/api/now'
+    | '/api/floods/$day'
+    | '/api/stations/$id'
+    | '/api/floods/'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/api/collect' | '/api/health' | '/api/now' | '/api/stations/$id'
+  to:
+    | '/'
+    | '/api/collect'
+    | '/api/health'
+    | '/api/now'
+    | '/api/floods/$day'
+    | '/api/stations/$id'
+    | '/api/floods'
   id:
     | '__root__'
     | '/'
     | '/api/collect'
     | '/api/health'
     | '/api/now'
+    | '/api/floods/$day'
     | '/api/stations/$id'
+    | '/api/floods/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -83,7 +116,9 @@ export interface RootRouteChildren {
   ApiCollectRoute: typeof ApiCollectRoute
   ApiHealthRoute: typeof ApiHealthRoute
   ApiNowRoute: typeof ApiNowRoute
+  ApiFloodsDayRoute: typeof ApiFloodsDayRoute
   ApiStationsIdRoute: typeof ApiStationsIdRoute
+  ApiFloodsIndexRoute: typeof ApiFloodsIndexRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -116,6 +151,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiNowRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/floods/': {
+      id: '/api/floods/'
+      path: '/api/floods'
+      fullPath: '/api/floods/'
+      preLoaderRoute: typeof ApiFloodsIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/floods/$day': {
+      id: '/api/floods/$day'
+      path: '/api/floods/$day'
+      fullPath: '/api/floods/$day'
+      preLoaderRoute: typeof ApiFloodsDayRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/stations/$id': {
       id: '/api/stations/$id'
       path: '/api/stations/$id'
@@ -131,7 +180,9 @@ const rootRouteChildren: RootRouteChildren = {
   ApiCollectRoute: ApiCollectRoute,
   ApiHealthRoute: ApiHealthRoute,
   ApiNowRoute: ApiNowRoute,
+  ApiFloodsDayRoute: ApiFloodsDayRoute,
   ApiStationsIdRoute: ApiStationsIdRoute,
+  ApiFloodsIndexRoute: ApiFloodsIndexRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
