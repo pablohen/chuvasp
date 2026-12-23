@@ -17,6 +17,7 @@ import { ClockIcon, WarningCircleIcon } from "@phosphor-icons/react";
 import type { ReactNode } from "react";
 import { StationDetails } from "~/features/history/components/StationDetails";
 import { LevelLegend } from "~/features/levels/components/LevelLegend";
+import { levelsProblem } from "~/features/levels/text";
 import { WarningList } from "~/features/warnings/components/WarningList";
 import { shortMoment } from "~/lib/dates";
 import { legend } from "../bands";
@@ -197,6 +198,10 @@ export function RainPanel({
   onWarning,
   ...readings
 }: Props) {
+  const levelNote =
+    data?.levels && readings.selected && "trend" in readings.selected
+      ? levelsProblem(data.levels.status, nowMs)
+      : null;
   const failing = refreshFailed || data?.sources.some((s) => s.failing);
   return (
     <Paper
@@ -243,6 +248,15 @@ export function RainPanel({
           ) : (
             <>
               {search}
+              {readings.selected && (
+                <StationDetails station={readings.selected} />
+              )}
+              {/* With the layer on, its legend says so. */}
+              {levelNote && !readings.showLevels && (
+                <Text size="xs" fw={600}>
+                  {levelNote}
+                </Text>
+              )}
               {data.warnings && (
                 <WarningList
                   warnings={data.warnings}
@@ -260,9 +274,6 @@ export function RainPanel({
                     {formatAgo(data.snapshotAt, nowMs)}.
                   </Text>
                 </Group>
-              )}
-              {readings.selected && (
-                <StationDetails station={readings.selected} />
               )}
               <SegmentedControl
                 fullWidth

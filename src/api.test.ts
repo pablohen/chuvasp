@@ -1,5 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, spyOn } from "bun:test";
 import { closeDb } from "~/lib/db.server";
+import level1 from "./features/levels/fixtures/levels-1h.json";
+import level3 from "./features/levels/fixtures/levels-3h.json";
+import level24 from "./features/levels/fixtures/levels-24h.json";
+import rain1 from "./features/rain/fixtures/sibh-1h.json";
+import rain6 from "./features/rain/fixtures/sibh-6h.json";
+import rain24 from "./features/rain/fixtures/sibh-24h.json";
 import { Route as Collect } from "./routes/api.collect";
 import { Route as Now } from "./routes/api.now";
 
@@ -8,6 +14,8 @@ const handler = (route: unknown, method: "GET" | "POST") =>
   (route as { options: { server: { handlers: Record<string, Handler> } } })
     .options.server.handlers[method] as Handler;
 
+const LEVELS: Record<string, unknown> = { 1: level1, 3: level3, 24: level24 };
+const RAIN: Record<string, unknown> = { 1: rain1, 6: rain6, 24: rain24 };
 const SECRET = "test-secret";
 const collect = (secret = SECRET) =>
   handler(
@@ -75,6 +83,31 @@ describe("API errors", () => {
         levels: { ok: false, stations: 0 },
         warnings: { inmet: { ok: false }, cemaden: { ok: false } },
       });
+    });
+
+    it("answers 200 when every source works", async () => {
+      const stamp = new Date().toISOString();
+      const atualizado = `${stamp.slice(8, 10)}-${stamp.slice(5, 7)}-${stamp.slice(0, 4)} ${stamp.slice(11, 19)} UTC`;
+      serve((url) => {
+        if (url.includes("inmet"))
+          return Response.json({ hoje: [], futuro: [] });
+        if (url.includes("cemaden"))
+          return Response.json({ alertas: [], atualizado });
+        const query = new URL(url).searchParams;
+        const hours = query.get("hours");
+        return Response.json(
+          query.get("station_type_id") === "1"
+            ? LEVELS[hours ?? ""]
+            : RAIN[hours ?? ""],
+        );
+      });
+      const res = await collect();
+      expect(await res.json()).toMatchObject({
+        rain: { ok: true },
+        levels: { ok: true },
+        warnings: { inmet: { ok: true }, cemaden: { ok: true } },
+      });
+      expect(res.status).toBe(200);
     });
 
     it("keeps the sources that work when another fails", async () => {

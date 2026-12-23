@@ -11,6 +11,7 @@ import {
   cityBounds,
   type SearchItem,
   searchItems,
+  stationPatch,
 } from "~/features/search/match";
 import type { LevelStation, RainSearch, Station } from "../schemas";
 import { useNow } from "../use-now";
@@ -69,11 +70,17 @@ export function RainView({ search, onSearchChange }: Props) {
     if (item.kind === "city") {
       const bounds = cityBounds(item.code);
       if (bounds) setFocus((old) => ({ bounds, nonce: (old?.nonce ?? 0) + 1 }));
-    } else
-      onSearchChange({
-        station: item.id,
-        ...(item.kind === "level" && { levels: true }),
-      });
+      return;
+    }
+    // Already open, so the URL won't change: go back to it.
+    if (selected && item.id === selected.id) {
+      const { lon, lat } = selected;
+      setFocus((old) => ({
+        bounds: [lon, lat, lon, lat],
+        nonce: (old?.nonce ?? 0) + 1,
+      }));
+    }
+    onSearchChange(stationPatch(item));
   };
 
   const [position, setPosition] = useState<

@@ -8,6 +8,7 @@ import {
   matchItems,
   type SearchItem,
   searchItems,
+  stationPatch,
 } from "./match";
 
 const place = (id: string, name: string, city: string) => ({
@@ -174,5 +175,18 @@ describe("cityBounds", () => {
   it("gives null for an unknown code", () => {
     expect(cityBounds("3304557")).toBeNull();
     expect(cityBounds("toString")).toBeNull();
+  });
+});
+
+describe("stationPatch", () => {
+  it("opens a station, with the levels layer for a river", () => {
+    const at = { name: "Rio Tietê", city: "Guarulhos" };
+    expect(stationPatch({ kind: "rain", id: "1", ...at })).toEqual({
+      station: "1",
+    });
+    expect(stationPatch({ kind: "level", id: "2", ...at })).toEqual({
+      station: "2",
+      levels: true,
+    });
   });
 });

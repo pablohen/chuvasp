@@ -1,4 +1,10 @@
-import { Combobox, Text, TextInput, useCombobox } from "@mantine/core";
+import {
+  Combobox,
+  Text,
+  TextInput,
+  useCombobox,
+  VisuallyHidden,
+} from "@mantine/core";
 import { MagnifyingGlassIcon } from "@phosphor-icons/react";
 import { useEffect, useMemo, useState } from "react";
 import { isSearchable, matchItems, type SearchItem } from "../match";
@@ -84,6 +90,9 @@ export function SearchBox({
         const item = results.find((r) => keyOf(r) === key);
         combobox.closeDropdown();
         setQuery("");
+        // On phones the open keyboard would cover the map.
+        if (window.matchMedia("(pointer: coarse)").matches)
+          (document.activeElement as HTMLElement | null)?.blur();
         if (item) onPick(item);
       }}
     >
@@ -107,6 +116,10 @@ export function SearchBox({
           onBlur={() => combobox.closeDropdown()}
         />
       </Combobox.Target>
+      {/* The list itself says nothing to screen readers when it's empty. */}
+      <VisuallyHidden role="status">
+        {dropdownOpened && results.length === 0 ? "Nada encontrado" : ""}
+      </VisuallyHidden>
       <Combobox.Dropdown>
         <SearchResults results={results} query={query} />
       </Combobox.Dropdown>

@@ -22,7 +22,7 @@ import {
   type LevelIcon,
   levelIconOf,
 } from "~/features/levels/icons";
-import { trendText } from "~/features/levels/text";
+import { NO_RISK_JUDGEMENT, trendText } from "~/features/levels/text";
 import {
   HALO,
   LEVEL_COLOR,
@@ -69,6 +69,19 @@ const WARNING = "warning";
 const STATION_ZOOM = 12;
 /** How far from a dot a tap still counts: dry ones are 8 px wide. */
 const TAP_PX = 14;
+/** Level icons sit this far right of their station, times their size. */
+const LEVEL_SHIFT_PX = 18;
+/** Zoom and icon size, interpolated in between. */
+const LEVEL_SIZES = [
+  [8, 0.6],
+  [13, 1.1],
+] as const;
+
+function levelShift(zoom: number): number {
+  const [[z0, s0], [z1, s1]] = LEVEL_SIZES;
+  const t = Math.min(1, Math.max(0, (zoom - z0) / (z1 - z0)));
+  return LEVEL_SHIFT_PX * (s0 + t * (s1 - s0));
+}
 
 /** The panel covers the left on desktop and the bottom 45% on phones. */
 function panelPadding(container: HTMLElement) {
@@ -235,7 +248,15 @@ function addLayers(
     source: LEVELS,
     layout: {
       "icon-image": ["concat", "level-", ["get", "icon"]],
-      "icon-size": ["interpolate", ["linear"], ["zoom"], 8, 0.6, 13, 1.1],
+      "icon-size": [
+        "interpolate",
+        ["linear"],
+        ["zoom"],
+        ...LEVEL_SIZES[0],
+        ...LEVEL_SIZES[1],
+      ],
+      // Most level stations share their spot with a rain one.
+      "icon-offset": [LEVEL_SHIFT_PX, 0],
       // Every station shows, however crowded; moving ones on top.
       "icon-allow-overlap": true,
       "icon-ignore-placement": true,
@@ -275,7 +296,7 @@ function popupContent(s: Station | LevelStation): HTMLElement {
   if ("trend" in s) {
     root.append(
       el("div", trendText(s), { fontWeight: "600", margin: "8px 0 2px" }),
-      el("div", "Não indica risco de transbordamento.", {
+      el("div", NO_RISK_JUDGEMENT, {
         ...dimmed,
         marginBottom: "8px",
       }),
@@ -339,6 +360,8 @@ export default function RainMap({
     getInitialValueInEffect: false,
   });
   const styleScheme = useRef(scheme);
+  /** Whether the current style has loaded. */
+  const styled = useRef(false);
   const features = useMemo(
     () => toFeatures(stations, rainWindow),
     [stations, rainWindow],
@@ -351,6 +374,7 @@ export default function RainMap({
 
   useEffect(() => {
     if (!containerRef.current) return;
+    styled.current = false;
     const map = new MapLibreMap({
       container: containerRef.current,
       style: STYLE_URL[styleScheme.current],
@@ -375,17 +399,16 @@ export default function RainMap({
     map.on("load", () => {
       cancelAutoHide = autoHideAttribution(map.getContainer());
     });
-    let styled = false;
     map.on("error", () => {
       // Once a style is in, errors are single tiles: nothing to replace.
-      if (styled) return;
-      styled = true;
+      if (styled.current) return;
+      styled.current = true;
       setPlain(true);
       map.setStyle(plainStyle(styleScheme.current));
     });
     // Not "load", which waits for every basemap tile.
     map.on("style.load", () => {
-      styled = true;
+      styled.current = true;
       if (!map.getSource(SOURCE))
         addLayers(map, styleScheme.current, latest.current);
       setReady(true);
@@ -395,10 +418,13 @@ export default function RainMap({
       const at = (box: Parameters<typeof map.queryRenderedFeatures>[0]) =>
         map.queryRenderedFeatures(box, { layers: [LEVELS, LAYER] });
       // The topmost dot under the pointer, else the closest one in reach.
-      const distance = (f: ReturnType<typeof at>[number]) =>
-        map
-          .project((f.geometry as Point).coordinates as [number, number])
-          .dist(point);
+      const distance = (f: ReturnType<typeof at>[number]) => {
+        const drawn = map.project(
+          (f.geometry as Point).coordinates as [number, number],
+        );
+        if (f.layer.id === LEVELS) drawn.x += levelShift(map.getZoom());
+        return drawn.dist(point);
+      };
       const hit =
         at(point)[0] ??
         at([
@@ -440,6 +466,9 @@ export default function RainMap({
     const map = mapRef.current;
     if (!ready || !map || styleScheme.current === scheme) return;
     styleScheme.current = scheme;
+    // Until it loads, an error means falling back to the plain style.
+    styled.current = false;
+    setPlain(false);
     map.setStyle(STYLE_URL[scheme], { diff: false });
   }, [ready, scheme]);
 
@@ -448,6 +477,9 @@ export default function RainMap({
     if (!ready || !map || !focus) return;
     map.fitBounds(focus.bounds, {
       padding: panelPadding(map.getContainer()),
+      // easeTo leaves its padding on the map; without this they add up.
+      absolutePadding: true,
+      maxZoom: STATION_ZOOM,
       duration: 800,
     });
   }, [ready, focus]);

@@ -1,6 +1,6 @@
 import metroCities from "../rain/metro-cities.json";
 import { METRO_CITIES } from "../rain/metro";
-import type { LevelStation, Station } from "../rain/schemas";
+import type { LevelStation, RainSearch, Station } from "../rain/schemas";
 import { shortName } from "../rain/view";
 
 export type SearchItem =
@@ -101,4 +101,13 @@ export function cityBounds(
     Math.max(...lons),
     Math.max(...lats),
   ];
+}
+
+/** The URL change that opens a found station. */
+export function stationPatch(
+  item: Exclude<SearchItem, { kind: "city" }>,
+): Pick<RainSearch, "station" | "levels"> {
+  return item.kind === "level"
+    ? { station: item.id, levels: true }
+    : { station: item.id };
 }

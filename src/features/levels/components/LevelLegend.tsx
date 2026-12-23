@@ -1,8 +1,7 @@
 import { Group, SimpleGrid, Stack, Text } from "@mantine/core";
 import type { NowResponse } from "~/features/rain/schemas";
-import { formatAgo, isStale } from "~/features/rain/view";
 import { ICON_POINTS, type LevelIcon } from "../icons";
-import { TREND_LABEL } from "../text";
+import { levelsProblem, NO_RISK_JUDGEMENT, TREND_LABEL } from "../text";
 
 const ICONS: LevelIcon[] = ["rising", "steady", "falling", "none"];
 
@@ -14,6 +13,7 @@ export function LevelLegend({
   levels: NonNullable<NowResponse["levels"]>;
   nowMs: number;
 }) {
+  const problem = levelsProblem(status, nowMs);
   return (
     <Stack gap={4}>
       <SimpleGrid cols={2} spacing="xs" verticalSpacing={4}>
@@ -32,14 +32,11 @@ export function LevelLegend({
         ))}
       </SimpleGrid>
       <Text size="xs" c="dimmed">
-        Última hora comparada às 2 anteriores. Não indica risco de
-        transbordamento.
+        Última hora comparada às 2 anteriores. {NO_RISK_JUDGEMENT}
       </Text>
-      {(status.failing || isStale(status.lastSuccessAt, nowMs)) && (
+      {problem && (
         <Text size="xs" fw={600}>
-          {status.lastSuccessAt
-            ? `Níveis desatualizados: última consulta ${formatAgo(status.lastSuccessAt, nowMs)}.`
-            : "Não foi possível consultar os níveis agora."}
+          {problem}
         </Text>
       )}
     </Stack>
