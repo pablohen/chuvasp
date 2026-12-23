@@ -39,7 +39,8 @@ const ResponseSchema = z.object({ measurements: z.array(z.unknown()) });
 const coordinate = z
   .union([z.string().min(1), z.number()])
   .pipe(z.coerce.number());
-const StationSchema = z.object({
+/** The fields of a SIBH station that both rain and levels use. */
+export const StationSchema = z.object({
   station_prefix_id: z.coerce.string().min(1),
   station_name: z.string(),
   station_owner: z.string(),
@@ -52,12 +53,17 @@ const StationSchema = z.object({
 });
 type RawStation = z.infer<typeof StationSchema>;
 
-function readWindow(raw: unknown, hours: RainWindow): Map<string, RawStation> {
+/** One window's metro stations by id. Throws on a strange response. */
+export function readWindow<T extends RawStation>(
+  raw: unknown,
+  hours: number,
+  schema: z.ZodType<T>,
+): Map<string, T> {
   const { measurements } = ResponseSchema.parse(raw);
-  const stations = new Map<string, RawStation>();
+  const stations = new Map<string, T>();
   let malformed = 0;
   for (const item of measurements) {
-    const parsed = StationSchema.safeParse(item);
+    const parsed = schema.safeParse(item);
     if (!parsed.success) malformed++;
     else if (METRO_CITIES.has(parsed.data.cod_ibge)) {
       if (inBox(parsed.data))
@@ -90,9 +96,9 @@ function total(station: RawStation | undefined, hours: RainWindow) {
  * broken source for a dry day.
  */
 export function parseRain(raw: Record<RainWindow, unknown>): StationReading[] {
-  const h1 = readWindow(raw[1], 1);
-  const h6 = readWindow(raw[6], 6);
-  const h24 = readWindow(raw[24], 24);
+  const h1 = readWindow(raw[1], 1, StationSchema);
+  const h6 = readWindow(raw[6], 6, StationSchema);
+  const h24 = readWindow(raw[24], 24, StationSchema);
   return [...h24.values()].map((s) => {
     const id = s.station_prefix_id;
     // An impossible total also spoils the longer windows, which contain it.
