@@ -6,10 +6,35 @@ export async function fetchJson(
   label: string,
   fetcher: typeof fetch = fetch,
 ): Promise<unknown> {
+  return withRetry(url, label, fetcher, (res) => res.json());
+}
+
+/** A public source's page, with one retry. Errors start with `label`. */
+export async function fetchText(
+  url: string,
+  label: string,
+  fetcher: typeof fetch = fetch,
+): Promise<string> {
+  return withRetry(url, label, fetcher, (res) => res.text());
+}
+
+async function withRetry<T>(
+  url: string,
+  label: string,
+  fetcher: typeof fetch,
+  read: (res: Response) => Promise<T>,
+): Promise<T> {
   const attempt = async () => {
-    const res = await fetcher(url, { signal: AbortSignal.timeout(TIMEOUT_MS) });
-    if (!res.ok) throw new Error(`${label}: HTTP ${res.status}`);
-    return res.json();
+    try {
+      const res = await fetcher(url, {
+        signal: AbortSignal.timeout(TIMEOUT_MS),
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      return await read(res);
+    } catch (cause) {
+      const reason = cause instanceof Error ? cause.message : String(cause);
+      throw new Error(`${label}: ${reason}`, { cause });
+    }
   };
   try {
     return await attempt();
