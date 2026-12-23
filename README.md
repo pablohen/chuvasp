@@ -17,6 +17,10 @@ Built with TanStack Start, Mantine, MapLibre GL and MongoDB, on Bun.
 
 Flooded streets are planned: see the [design](docs/superpowers/specs/2026-12-22-chuvasp-design.md).
 
+## Data licences
+
+Flooded streets are found with street names and shapes © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright). `src/features/floods/streets.generated.js` is a database derived from theirs, available under the [ODbL](https://opendatacommons.org/licenses/odbl/1-0/). `bun scripts/build-streets.ts` rebuilds it.
+
 ## Limits
 
 - Readings are automatic and unvalidated. This is not an emergency service: in Brazil, call Defesa Civil at 199.
