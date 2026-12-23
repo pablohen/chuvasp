@@ -10,9 +10,12 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as AboutRouteImport } from './routes/about'
 import { Route as ApiCollectRouteImport } from './routes/api.collect'
 import { Route as ApiHealthRouteImport } from './routes/api.health'
 import { Route as ApiNowRouteImport } from './routes/api.now'
+import { Route as FloodsIndexRouteImport } from './routes/floods.index'
+import { Route as FloodsDayRouteImport } from './routes/floods.$day'
 import { Route as ApiFloodsIndexRouteImport } from './routes/api.floods.index'
 import { Route as ApiFloodsDayRouteImport } from './routes/api.floods.$day'
 import { Route as ApiStationsIdRouteImport } from './routes/api.stations.$id'
@@ -20,6 +23,11 @@ import { Route as ApiStationsIdRouteImport } from './routes/api.stations.$id'
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AboutRoute = AboutRouteImport.update({
+  id: '/about',
+  path: '/about',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiCollectRoute = ApiCollectRouteImport.update({
@@ -35,6 +43,16 @@ const ApiHealthRoute = ApiHealthRouteImport.update({
 const ApiNowRoute = ApiNowRouteImport.update({
   id: '/api/now',
   path: '/api/now',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const FloodsIndexRoute = FloodsIndexRouteImport.update({
+  id: '/floods/',
+  path: '/floods/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const FloodsDayRoute = FloodsDayRouteImport.update({
+  id: '/floods/$day',
+  path: '/floods/$day',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiFloodsIndexRoute = ApiFloodsIndexRouteImport.update({
@@ -55,18 +73,24 @@ const ApiStationsIdRoute = ApiStationsIdRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/about': typeof AboutRoute
   '/api/collect': typeof ApiCollectRoute
   '/api/health': typeof ApiHealthRoute
   '/api/now': typeof ApiNowRoute
+  '/floods/$day': typeof FloodsDayRoute
+  '/floods/': typeof FloodsIndexRoute
   '/api/floods/$day': typeof ApiFloodsDayRoute
   '/api/stations/$id': typeof ApiStationsIdRoute
   '/api/floods/': typeof ApiFloodsIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/about': typeof AboutRoute
   '/api/collect': typeof ApiCollectRoute
   '/api/health': typeof ApiHealthRoute
   '/api/now': typeof ApiNowRoute
+  '/floods/$day': typeof FloodsDayRoute
+  '/floods': typeof FloodsIndexRoute
   '/api/floods/$day': typeof ApiFloodsDayRoute
   '/api/stations/$id': typeof ApiStationsIdRoute
   '/api/floods': typeof ApiFloodsIndexRoute
@@ -74,9 +98,12 @@ export interface FileRoutesByTo {
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/about': typeof AboutRoute
   '/api/collect': typeof ApiCollectRoute
   '/api/health': typeof ApiHealthRoute
   '/api/now': typeof ApiNowRoute
+  '/floods/$day': typeof FloodsDayRoute
+  '/floods/': typeof FloodsIndexRoute
   '/api/floods/$day': typeof ApiFloodsDayRoute
   '/api/stations/$id': typeof ApiStationsIdRoute
   '/api/floods/': typeof ApiFloodsIndexRoute
@@ -85,27 +112,36 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/about'
     | '/api/collect'
     | '/api/health'
     | '/api/now'
+    | '/floods/$day'
+    | '/floods/'
     | '/api/floods/$day'
     | '/api/stations/$id'
     | '/api/floods/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
+    | '/about'
     | '/api/collect'
     | '/api/health'
     | '/api/now'
+    | '/floods/$day'
+    | '/floods'
     | '/api/floods/$day'
     | '/api/stations/$id'
     | '/api/floods'
   id:
     | '__root__'
     | '/'
+    | '/about'
     | '/api/collect'
     | '/api/health'
     | '/api/now'
+    | '/floods/$day'
+    | '/floods/'
     | '/api/floods/$day'
     | '/api/stations/$id'
     | '/api/floods/'
@@ -113,9 +149,12 @@ export interface FileRouteTypes {
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  AboutRoute: typeof AboutRoute
   ApiCollectRoute: typeof ApiCollectRoute
   ApiHealthRoute: typeof ApiHealthRoute
   ApiNowRoute: typeof ApiNowRoute
+  FloodsDayRoute: typeof FloodsDayRoute
+  FloodsIndexRoute: typeof FloodsIndexRoute
   ApiFloodsDayRoute: typeof ApiFloodsDayRoute
   ApiStationsIdRoute: typeof ApiStationsIdRoute
   ApiFloodsIndexRoute: typeof ApiFloodsIndexRoute
@@ -128,6 +167,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof IndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/about': {
+      id: '/about'
+      path: '/about'
+      fullPath: '/about'
+      preLoaderRoute: typeof AboutRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/collect': {
@@ -149,6 +195,20 @@ declare module '@tanstack/react-router' {
       path: '/api/now'
       fullPath: '/api/now'
       preLoaderRoute: typeof ApiNowRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/floods/': {
+      id: '/floods/'
+      path: '/floods'
+      fullPath: '/floods/'
+      preLoaderRoute: typeof FloodsIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/floods/$day': {
+      id: '/floods/$day'
+      path: '/floods/$day'
+      fullPath: '/floods/$day'
+      preLoaderRoute: typeof FloodsDayRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/floods/': {
@@ -177,9 +237,12 @@ declare module '@tanstack/react-router' {
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  AboutRoute: AboutRoute,
   ApiCollectRoute: ApiCollectRoute,
   ApiHealthRoute: ApiHealthRoute,
   ApiNowRoute: ApiNowRoute,
+  FloodsDayRoute: FloodsDayRoute,
+  FloodsIndexRoute: FloodsIndexRoute,
   ApiFloodsDayRoute: ApiFloodsDayRoute,
   ApiStationsIdRoute: ApiStationsIdRoute,
   ApiFloodsIndexRoute: ApiFloodsIndexRoute,

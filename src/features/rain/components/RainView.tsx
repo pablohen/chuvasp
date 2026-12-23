@@ -1,13 +1,12 @@
-import { AppShell, Box, Center, Group, Loader, Text } from "@mantine/core";
+import { AppShell, Box, Center, Loader } from "@mantine/core";
 import { useInterval } from "@mantine/hooks";
-import { CloudRainIcon } from "@phosphor-icons/react";
 import { ClientOnly } from "@tanstack/react-router";
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { floodBounds, groupFloods } from "~/features/floods/components/floods";
 import { floodsProblem, noFloodsText } from "~/features/floods/text";
 import { SearchBox } from "~/features/search/components/SearchBox";
 import { warningPhase } from "~/features/warnings/active";
-import { ColorSchemeToggle } from "~/lib/color-scheme-toggle";
+import { AppHeader } from "~/lib/app-header";
 import { type Position, resolveNearMe } from "../near-me";
 import {
   cityBounds,
@@ -146,20 +145,7 @@ export function RainView({ search, onSearchChange }: Props) {
 
   return (
     <AppShell header={{ height: 56 }} padding={0}>
-      <AppShell.Header>
-        <Group h="100%" px="md" justify="space-between">
-          <Group gap={8}>
-            <CloudRainIcon
-              size={26}
-              weight="duotone"
-              color="var(--mantine-primary-color-filled)"
-              aria-hidden
-            />
-            <Text fw={700}>ChuvaSP</Text>
-          </Group>
-          <ColorSchemeToggle />
-        </Group>
-      </AppShell.Header>
+      <AppHeader />
       <AppShell.Main>
         <Box
           pos="relative"

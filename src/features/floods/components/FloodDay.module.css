@@ -1,0 +1,31 @@
+/* The map stays in view while its list scrolls: above it on phones, beside it
+   on larger screens. */
+.map {
+  position: sticky;
+  top: var(--app-shell-header-height);
+  z-index: 1;
+  height: 38dvh;
+  padding-block: 8px;
+  background: var(--mantine-color-body);
+}
+
+/* A row that gets the focus or is revealed must not end up under them. The
+   class is doubled to outrank content-page.module.css. */
+html:has(.map.map) {
+  scroll-padding-top: calc(var(--app-shell-header-height, 56px) + 38dvh + 8px);
+}
+
+@media (min-width: 62em) {
+  .layout {
+    display: grid;
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+    gap: 24px;
+    align-items: start;
+  }
+  .map {
+    height: calc(100dvh - var(--app-shell-header-height));
+  }
+  html:has(.map.map) {
+    scroll-padding-top: calc(var(--app-shell-header-height, 56px) + 8px);
+  }
+}

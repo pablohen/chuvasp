@@ -1,0 +1,4 @@
+/* Whatever gets the focus must not end up under the fixed header. */
+html:has(.page) {
+  scroll-padding-top: calc(var(--app-shell-header-height, 56px) + 8px);
+}
