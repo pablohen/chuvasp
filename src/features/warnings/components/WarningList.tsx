@@ -5,7 +5,7 @@ import {
   WarningOctagonIcon,
 } from "@phosphor-icons/react";
 import type { NowResponse, Warning } from "~/features/rain/schemas";
-import { sortWarnings } from "../active";
+import { sortWarnings, warningPhase } from "../active";
 import { areaText, SOURCE_NAMES, sourceProblems, timesText } from "../text";
 
 /** Shape and colour both change; the severity is also always in words. */
@@ -73,25 +73,43 @@ export function WarningList({
   onSelect: (id: string | undefined) => void;
 }) {
   const items = sortWarnings(warnings.items, nowMs);
+  const active = items.filter((w) => warningPhase(w, nowMs) === "active");
+  const upcoming = items.filter((w) => warningPhase(w, nowMs) !== "active");
   const problems = sourceProblems(warnings, nowMs);
+  const rows = (list: Warning[], label: string) => (
+    <Stack component="ul" gap={0} m={0} p={0} aria-label={label}>
+      {list.map((w) => (
+        <li key={w.id} style={{ listStyle: "none" }}>
+          <WarningRow
+            warning={w}
+            nowMs={nowMs}
+            selected={w.id === selected}
+            onSelect={onSelect}
+          />
+        </li>
+      ))}
+    </Stack>
+  );
   return (
     <Stack gap={4}>
       <Title order={2} size="h6">
         Avisos oficiais
       </Title>
-      {items.length > 0 && (
-        <Stack component="ul" gap={0} m={0} p={0} aria-label="Avisos oficiais">
-          {items.map((w) => (
-            <li key={w.id} style={{ listStyle: "none" }}>
-              <WarningRow
-                warning={w}
-                nowMs={nowMs}
-                selected={w.id === selected}
-                onSelect={onSelect}
-              />
-            </li>
-          ))}
-        </Stack>
+      {active.length > 0 && rows(active, "Avisos em vigor")}
+      {upcoming.length > 0 && (
+        <>
+          {active.length === 0 && problems.length === 0 && (
+            <Text size="sm" c="dimmed">
+              Nenhum aviso de chuva ou deslizamento em vigor.
+            </Text>
+          )}
+          <details open={upcoming.some((w) => w.id === selected) || undefined}>
+            <Text component="summary" size="sm" py={6}>
+              Próximos avisos ({upcoming.length})
+            </Text>
+            {rows(upcoming, "Próximos avisos")}
+          </details>
+        </>
       )}
       {problems.map((problem) => (
         <Group key={problem} gap={6} wrap="nowrap" align="flex-start">

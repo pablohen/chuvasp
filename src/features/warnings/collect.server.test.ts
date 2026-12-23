@@ -39,6 +39,18 @@ describe.skipIf(!process.env.MONGODB_TEST_URI)("collectWarnings", () => {
   const current = async () =>
     (await loadWarnings(db)).items.map((w) => w.id).sort();
 
+  it("survives an older run finishing after a newer one", async () => {
+    await collectWarnings(db, LATER, feeds(inmet, cemaden));
+    await collectWarnings(db, AT, feeds(inmet, cemaden));
+    expect(await current()).toEqual(BOTH);
+    expect((await loadWarnings(db)).inmet.lastSuccessAt).toBe(
+      LATER.toISOString(),
+    );
+    expect(await docs().findOne({ _id: "inmet:28963" })).toMatchObject({
+      lastSeenAt: LATER,
+    });
+  });
+
   it("stores what both sources sent", async () => {
     expect(await collectWarnings(db, AT, feeds(inmet, cemaden))).toEqual({
       inmet: { ok: true },

@@ -53,6 +53,34 @@ describe("WarningList", () => {
     expect(html).not.toContain(EMPTY);
   });
 
+  const later: Warning = {
+    ...storm,
+    id: "inmet:28955",
+    startsAt: "2026-12-25T03:00:00.000Z",
+    endsAt: "2026-12-26T02:59:00.000Z",
+  };
+
+  it("folds away warnings that haven't started", () => {
+    const html = render({ items: [storm, later] });
+    expect(html).toContain("Próximos avisos (1)");
+    expect(html).not.toContain("<details open");
+    expect(html.indexOf("Até 23 de dez.")).toBeLessThan(
+      html.indexOf("<details"),
+    );
+  });
+
+  it("unfolds them when one is chosen", () => {
+    expect(render({ items: [storm, later] }, later.id)).toMatch(
+      /<details[^>]* open/,
+    );
+  });
+
+  it("says when none has started yet", () => {
+    const html = render({ items: [later] });
+    expect(html).toContain("Nenhum aviso de chuva ou deslizamento em vigor.");
+    expect(html).not.toContain(EMPTY);
+  });
+
   it("marks the chosen warning", () => {
     expect(render({ items: [storm] }, storm.id)).toContain(
       'aria-pressed="true"',

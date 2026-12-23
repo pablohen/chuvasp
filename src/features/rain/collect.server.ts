@@ -55,7 +55,11 @@ export async function recordSource(
   if (error === null) {
     await sources.updateOne(
       { _id: id },
-      { $set: { lastAttemptAt: now, lastSuccessAt: now, lastError: null } },
+      {
+        $set: { lastAttemptAt: now, lastError: null },
+        // Overlapping runs may finish out of order.
+        $max: { lastSuccessAt: now },
+      },
       { upsert: true },
     );
     return;

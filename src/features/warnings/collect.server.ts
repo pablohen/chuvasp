@@ -34,7 +34,9 @@ async function collectSource(
         updateOne: {
           filter: { _id },
           update: {
-            $set: { ...warning, lastSeenAt: now },
+            $set: warning,
+            // Overlapping runs may finish out of order.
+            $max: { lastSeenAt: now },
             $setOnInsert: { firstSeenAt: now },
           },
           upsert: true,
