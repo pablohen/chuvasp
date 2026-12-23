@@ -32,10 +32,11 @@ const FIRST_DAY = "2025-01-01";
 const FILL_PER_RUN = 6;
 const RETRY_MS = DAY_MS;
 /**
- * No past day starts later than this into a run. The worst run is then today
- * failing slowly, 2 attempts of 20 s, well within the function's 60 s.
+ * How far into a run the last request may start. Each takes up to 20 s, so
+ * the worst run is 45 s of the function's 60: yesterday starting at 25 s.
  */
-const START_BEFORE_MS = 10_000;
+const YESTERDAY_BEFORE_MS = 25_000;
+const FILL_BEFORE_MS = 10_000;
 
 /** Midnight in Brasília, UTC−3 all year since 2019. */
 const startOf = (day: string) => new Date(`${day}T00:00:00-03:00`);
@@ -148,9 +149,9 @@ async function missingDays(
 }
 
 /**
- * Reads today's floods from CGE, then yesterday's until noon, since some end
- * after midnight, then a few days still missing from the history. One request
- * at a time. `ok` covers today and yesterday; `floods` counts today's and
+ * Reads today's floods from CGE, then yesterday's until noon and for as long
+ * as one is active, since some end after midnight, then a few days still
+ * missing from the history. One request at a time. `ok` covers today and yesterday; `floods` counts today's and
  * `filled` the missing days read. Database errors are thrown.
  */
 export async function collectFloods(
@@ -159,7 +160,7 @@ export async function collectFloods(
   fetcher: typeof fetch = fetch,
 ): Promise<{ ok: boolean; floods: number; filled: number }> {
   const startedMs = performance.now();
-  const hasTime = () => performance.now() - startedMs < START_BEFORE_MS;
+  const before = (ms: number) => performance.now() - startedMs < ms;
   const today = dayOf(now);
   const yesterday = dayBefore(today);
   /** Returns CGE's errors; those from the database are thrown. */
@@ -185,22 +186,30 @@ export async function collectFloods(
     await recordSource(db, "floods", now, read.error);
     return { ok: false, floods: 0, filled: 0 };
   }
-  await recordSource(db, "floods", now, null);
 
-  let ok = true;
-  const morning = now.getTime() < startOf(today).getTime() + DAY_MS / 2;
-  if (morning && hasTime()) {
-    const again = await readDay(yesterday, 1);
-    if ("error" in again) {
-      ok = false;
-      await recordSource(db, "floods", now, again.error);
-    }
+  const rereadYesterday =
+    now.getTime() < startOf(today).getTime() + DAY_MS / 2 ||
+    // Those of yesterday are only returned while active.
+    (await loadFloods(db, now)).items.some((f) => f.day === yesterday);
+  let error: unknown = null;
+  if (rereadYesterday) {
+    const again = before(YESTERDAY_BEFORE_MS)
+      ? await readDay(yesterday, 1)
+      : { error: new Error(`CGE ${yesterday}: not read, out of time`) };
+    if ("error" in again) error = again.error;
   }
+  // Only now: today's success would briefly hide that yesterday is failing.
+  await recordSource(db, "floods", now, error);
+  if (error !== null)
+    // Today was read all the same.
+    await db
+      .collection<SourceDoc>("sources")
+      .updateOne({ _id: "floods" }, { $max: { lastSuccessAt: now } });
 
   let filled = 0;
-  const newest = morning ? dayBefore(yesterday) : yesterday;
+  const newest = rereadYesterday ? dayBefore(yesterday) : yesterday;
   for (const day of await missingDays(db, newest, now)) {
-    if (!hasTime()) break;
+    if (!before(FILL_BEFORE_MS)) break;
     const past = await readDay(day, 1);
     if ("error" in past)
       await db.collection<FloodDayDoc>("floodDays").updateOne(
@@ -213,7 +222,7 @@ export async function collectFloods(
       );
     else filled++;
   }
-  return { ok, floods: read.count, filled };
+  return { ok: error === null, floods: read.count, filled };
 }
 
 /**

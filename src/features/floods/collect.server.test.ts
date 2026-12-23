@@ -49,13 +49,12 @@ function only(...texts: string[]) {
 const ENDED = "a 23:04<br/>R DOMINGOS MARCHETTI</li>"; // From 17:22
 const OPEN = "<br/>RUA VITÓRIA</li>"; // Since 09:00
 const both = only(ENDED, OPEN);
-/** The same open flood, now over. */
-const closed = both
-  .replace("De 09:00 a", "De 09:00 a 18:30")
-  .replace(
-    /class="ativo-intransitavel"(?=(?:(?!ponto-de-alagamento).)*RUA VITÓRIA<)/s,
-    'class="inativo-intransitavel"',
-  );
+/** A page whose open flood is over. */
+const close = (html: string, start: string, end: string) =>
+  html
+    .replace(`De ${start} a`, `De ${start} a ${end}`)
+    .replace('class="ativo-', 'class="inativo-');
+const closed = close(both, "09:00", "18:30");
 
 const TODAY = "2026-12-16";
 const AT = new Date("2026-12-16T20:00:00Z");
@@ -223,9 +222,28 @@ describe.skipIf(!process.env.MONGODB_TEST_URI)("collectFloods", () => {
       expect(await days().findOne({ _id: TODAY })).toEqual(day);
     });
 
-    it("never loses floods between writing them and the day", async () => {
+    it("writes the floods before their day, losing none if it stops", async () => {
       await run(AT, { [TODAY]: both });
-      await floods().updateMany({}, { $set: { lastSeenAt: LATER } });
+      const collection = db.collection.bind(db);
+      const broken = spyOn(db, "collection").mockImplementation(((
+        name: string,
+      ) => {
+        const found = collection(name);
+        if (name === "floodDays")
+          found.updateOne = () => Promise.reject(new Error("no database"));
+        return found;
+      }) as typeof db.collection);
+      try {
+        await expect(run(LATER, { [TODAY]: closed })).rejects.toThrow(
+          "no database",
+        );
+      } finally {
+        broken.mockRestore();
+      }
+      expect(await floods().distinct("lastSeenAt")).toEqual([LATER]);
+      expect(await days().findOne({ _id: TODAY })).toMatchObject({
+        readAt: AT,
+      });
       expect(await current(LATER)).toHaveLength(2);
     });
 
@@ -288,7 +306,7 @@ describe.skipIf(!process.env.MONGODB_TEST_URI)("collectFloods", () => {
       expect(await current(NOON_15)).toEqual([]);
     });
 
-    it("isn't read again from noon on", async () => {
+    it("isn't read again from noon on, with none active", async () => {
       await run(MIDNIGHT_15);
       const { fetcher, asked } = cge();
       await collectFloods(db, new Date("2026-12-17T14:45:00Z"), fetcher);
@@ -296,6 +314,49 @@ describe.skipIf(!process.env.MONGODB_TEST_URI)("collectFloods", () => {
       asked.length = 0;
       await collectFloods(db, NOON_15, fetcher);
       expect(asked).toEqual([NEXT]);
+    });
+
+    it("is read again after noon while one of its floods is active", async () => {
+      const late = only(OPEN).replace("De 09:00 a", "De 22:00 a");
+      const quarterTo = new Date("2026-12-17T14:45:00Z");
+      await run(quarterTo, { [YESTERDAY]: late });
+      expect(await current(quarterTo)).toEqual(["RUA VITÓRIA"]);
+
+      const { fetcher, asked } = cge({
+        [YESTERDAY]: close(late, "22:00", "12:05"),
+      });
+      expect(await collectFloods(db, NOON_15, fetcher)).toEqual({
+        ok: true,
+        floods: 0,
+        filled: 0,
+      });
+      expect(asked).toEqual([NEXT, YESTERDAY]);
+      expect(await current(NOON_15)).toEqual([]);
+
+      asked.length = 0;
+      await collectFloods(db, new Date("2026-12-17T15:30:00Z"), fetcher);
+      expect(asked).toEqual([NEXT]);
+    });
+
+    it("reports the source only once it has been read", async () => {
+      await run(MIDNIGHT_15, { [YESTERDAY]: null });
+      const next = new Date("2026-12-17T03:30:00Z");
+      const { fetcher } = cge({ [NEXT]: only(ENDED) });
+      let during: Awaited<ReturnType<typeof loadFloods>> | undefined;
+      const watched = (async (url: string) => {
+        if (url.endsWith("16/12/2026")) during = await loadFloods(db, next);
+        return fetcher(url);
+      }) as unknown as typeof fetch;
+      await collectFloods(db, next, watched);
+      expect(during?.items).toHaveLength(1);
+      expect(during?.status).toEqual({
+        lastSuccessAt: MIDNIGHT_15.toISOString(),
+        failing: true,
+      });
+      expect((await loadFloods(db, next)).status).toEqual({
+        lastSuccessAt: next.toISOString(),
+        failing: false,
+      });
     });
 
     it("fails the run when it can't be read, after storing today", async () => {
@@ -481,36 +542,52 @@ describe.skipIf(!process.env.MONGODB_TEST_URI)("collectFloods", () => {
         placeVersion: place.PLACE_VERSION,
       });
     });
+  });
 
-    it("starts nothing after 10 seconds", async () => {
+  describe("when CGE is slow", () => {
+    const MORNING = new Date("2026-12-16T03:15:00Z");
+    const YESTERDAY = "2026-12-15";
+    let clock: ReturnType<typeof spyOn>;
+    let skipped = 0;
+    beforeEach(() => {
       const real = performance.now.bind(performance);
-      let skipped = 0;
-      const clock = spyOn(performance, "now").mockImplementation(
+      skipped = 0;
+      clock = spyOn(performance, "now").mockImplementation(
         () => real() + skipped,
       );
-      try {
-        const { fetcher, asked } = cge();
-        const slow = (async (url: string) => {
-          skipped += 4_000;
-          return fetcher(url);
-        }) as unknown as typeof fetch;
-        // Before noon: yesterday is held to the same limit.
-        const morning = new Date("2026-12-16T03:15:00Z");
-        expect(await collectFloods(db, morning, slow)).toMatchObject({
-          ok: true,
-          filled: 1,
-        });
-        expect(asked).toEqual([TODAY, "2026-12-15", "2026-12-14"]);
-        asked.length = 0;
-        const slower = (async (url: string) => {
-          skipped += 11_000;
-          return fetcher(url);
-        }) as unknown as typeof fetch;
-        await collectFloods(db, morning, slower);
-        expect(asked).toEqual([TODAY]);
-      } finally {
-        clock.mockRestore();
-      }
+    });
+    afterEach(() => clock.mockRestore());
+
+    /** A run where each request takes this long. */
+    async function slowRun(ms: number) {
+      const { fetcher, asked } = cge();
+      const slow = (async (url: string) => {
+        skipped += ms;
+        return fetcher(url);
+      }) as unknown as typeof fetch;
+      return { result: await collectFloods(db, MORNING, slow), asked };
+    }
+
+    it("fills in nothing after 10 seconds", async () => {
+      const { result, asked } = await slowRun(4_000);
+      expect(result).toEqual({ ok: true, floods: 0, filled: 1 });
+      expect(asked).toEqual([TODAY, YESTERDAY, "2026-12-14"]);
+    });
+
+    it("still reads yesterday after 11 seconds", async () => {
+      const { result, asked } = await slowRun(11_000);
+      expect(result).toEqual({ ok: true, floods: 0, filled: 0 });
+      expect(asked).toEqual([TODAY, YESTERDAY]);
+    });
+
+    it("fails the run if yesterday can't start within 25 seconds", async () => {
+      const { result, asked } = await slowRun(26_000);
+      expect(result).toEqual({ ok: false, floods: 0, filled: 0 });
+      expect(asked).toEqual([TODAY]);
+      expect(await source()).toMatchObject({
+        lastSuccessAt: MORNING,
+        lastError: `CGE ${YESTERDAY}: not read, out of time`,
+      });
     });
   });
 
