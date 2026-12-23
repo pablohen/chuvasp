@@ -1,4 +1,5 @@
 import type { Station } from "./schemas";
+import outline from "./metro-outline.json";
 import { nearest } from "./view";
 
 /** What the browser's geolocation gave: a position, or its error code. */
@@ -13,8 +14,24 @@ export type NearMeResult =
   | { kind: "message"; text: string };
 
 const LIMIT = 5;
-const MAX_KM = 30;
+/** Beside a station counts as inside: the outline is simplified. */
+const BORDER_KM = 2;
 const PERMISSION_DENIED = 1;
+
+/**
+ * Whether a point is inside the 39 municipalities' outline (IBGE's
+ * "intermediaria" mesh, merged and rounded to 3 decimals): ray casting.
+ */
+function inMetro({ lat, lon }: { lat: number; lon: number }): boolean {
+  let inside = false;
+  let [x0, y0] = outline.at(-1) as [number, number];
+  for (const [x, y] of outline as [number, number][]) {
+    if (y > lat !== y0 > lat && lon < ((x0 - x) * (lat - y)) / (y0 - y) + x)
+      inside = !inside;
+    [x0, y0] = [x, y];
+  }
+  return inside;
+}
 
 /** Runs in the browser only: the visitor's position is never sent anywhere. */
 export function resolveNearMe(
@@ -31,7 +48,7 @@ export function resolveNearMe(
   const closest = nearest(stations, position, LIMIT);
   const first = closest[0];
   if (!first) return message("Os dados ainda não carregaram.");
-  if (first.km > MAX_KM)
+  if (!inMetro(position) && first.km > BORDER_KM)
     return message("Você parece estar fora da Grande São Paulo.");
   return { kind: "ok", at: position, stations: closest };
 }

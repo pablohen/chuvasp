@@ -140,6 +140,20 @@ describe("parseRain", () => {
     expect(parsed.map((s) => s.id)).toEqual(["1", "2"]);
   });
 
+  it("drops a metro station placed outside the area", () => {
+    const parsed = parseRain(
+      raw({
+        h24: [
+          { station_prefix_id: "1" },
+          { station_prefix_id: "2" },
+          { station_prefix_id: "3", latitude: "-235.5" },
+          { station_prefix_id: "4", latitude: "0", longitude: "0" },
+        ],
+      }),
+    );
+    expect(parsed.map((s) => s.id)).toEqual(["1", "2"]);
+  });
+
   it("throws when most stations are malformed", () => {
     expect(() =>
       parseRain(

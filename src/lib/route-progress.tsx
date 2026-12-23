@@ -29,7 +29,7 @@ export function useProgress(active: boolean) {
 
 /**
  * A thin bar at the top while a page change loads. Search-param changes
- * (window, sensors) stay on the page and are skipped.
+ * (window, station) stay on the page and are skipped.
  */
 export function RouteProgress() {
   const changingPage = useRouterState({

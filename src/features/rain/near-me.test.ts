@@ -39,6 +39,25 @@ describe("resolveNearMe", () => {
     });
   });
 
+  it("knows neighbouring cities from the metro area", () => {
+    // The nearest station is always 11 km away.
+    const at = (lat: number, lon: number) => {
+      const here = stations.map((s) => ({ ...s, lat: lat + 0.1, lon }));
+      return resolveNearMe({ lat, lon }, here).kind;
+    };
+    expect(at(-23.96, -46.333)).toBe("message"); // Santos
+    expect(at(-23.186, -46.884)).toBe("message"); // Jundiaí
+    expect(at(-23.529, -47.135)).toBe("message"); // São Roque
+    expect(at(-23.93, -47.07)).toBe("ok"); // Juquitiba
+    expect(at(-23.532, -45.846)).toBe("ok"); // Salesópolis
+  });
+
+  it("accepts someone beside a station on the border", () => {
+    const border = { lat: -23.9588, lon: -47.1986 };
+    const here = stations.map((s) => ({ ...s, ...border }));
+    expect(resolveNearMe(border, here).kind).toBe("ok");
+  });
+
   it("explains a refused location", () => {
     expect(resolveNearMe({ errorCode: 1 }, stations)).toEqual({
       kind: "message",

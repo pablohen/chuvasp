@@ -1,0 +1,70 @@
+import { afterEach, beforeEach, describe, expect, it, spyOn } from "bun:test";
+import { closeDb } from "~/lib/db.server";
+import { Route as Collect } from "./routes/api.collect";
+import { Route as Now } from "./routes/api.now";
+
+type Handler = (ctx: { request: Request }) => Promise<Response>;
+const handler = (route: unknown, method: "GET" | "POST") =>
+  (route as { options: { server: { handlers: Record<string, Handler> } } })
+    .options.server.handlers[method] as Handler;
+
+const SECRET = "test-secret";
+const collect = (secret = SECRET) =>
+  handler(
+    Collect,
+    "POST",
+  )({
+    request: new Request("http://localhost/api/collect", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${secret}` },
+    }),
+  });
+const now = () =>
+  handler(Now, "GET")({ request: new Request("http://localhost/api/now") });
+
+describe("API errors", () => {
+  const env = { ...process.env };
+  let log: ReturnType<typeof spyOn>;
+  beforeEach(() => {
+    log = spyOn(console, "error").mockImplementation(() => {});
+    process.env.CRON_SECRET = SECRET;
+    delete process.env.MONGODB_URI;
+  });
+  afterEach(async () => {
+    log.mockRestore();
+    await closeDb();
+    for (const key of ["CRON_SECRET", "MONGODB_URI", "MONGODB_DB"])
+      if (env[key] === undefined) delete process.env[key];
+      else process.env[key] = env[key];
+  });
+
+  it("refuses to collect without the secret", async () => {
+    expect((await collect("wrong")).status).toBe(401);
+  });
+
+  it("answers 503, never cached, without a database", async () => {
+    expect((await collect()).status).toBe(503);
+    const res = await now();
+    expect(res.status).toBe(503);
+    expect(res.headers.get("Cache-Control")).toBe("no-store");
+  });
+
+  it.skipIf(!process.env.MONGODB_TEST_URI)(
+    "answers 502 when SIBH is down",
+    async () => {
+      process.env.MONGODB_URI = env.MONGODB_TEST_URI;
+      process.env.MONGODB_DB = `chuvasp_test_${crypto.randomUUID().slice(0, 8)}`;
+      const down = spyOn(globalThis, "fetch").mockImplementation(
+        (async () =>
+          new Response("", { status: 500 })) as unknown as typeof fetch,
+      );
+      try {
+        expect((await collect()).status).toBe(502);
+      } finally {
+        down.mockRestore();
+        const { getDb } = await import("~/lib/db.server");
+        await (await getDb()).dropDatabase();
+      }
+    },
+  );
+});

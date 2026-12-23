@@ -1,8 +1,9 @@
-import { Button, Stack, Text } from "@mantine/core";
+import { Button, Stack, Text, VisuallyHidden } from "@mantine/core";
 import { CrosshairIcon } from "@phosphor-icons/react";
 import { useState } from "react";
 import type { NearMeResult, Position } from "../near-me";
 import type { Station } from "../schemas";
+import { shortName } from "../view";
 import { StationList } from "./StationList";
 
 const KM = new Intl.NumberFormat("pt-BR", {
@@ -38,6 +39,7 @@ export function NearMe({
       { timeout: 10_000, maximumAge: 60_000 },
     );
   };
+  const closest = result?.kind === "ok" ? result.stations[0] : undefined;
   return (
     <Stack gap={6}>
       <Button
@@ -51,19 +53,27 @@ export function NearMe({
       </Button>
       <div aria-live="polite">
         {result?.kind === "message" && <Text size="sm">{result.text}</Text>}
-        {result?.kind === "ok" && (
-          <StationList
-            label="Estações mais próximas"
-            rows={result.stations.map(({ station, km }) => ({
-              station,
-              value: valueOf(station),
-              detail: `a ${KM.format(km)} km`,
-            }))}
-            selected={selected}
-            onSelect={onSelect}
-          />
+        {/* Only the summary: the list changes with every refresh. */}
+        {closest && (
+          <VisuallyHidden>
+            Estação mais próxima:{" "}
+            {shortName(closest.station.name, closest.station.city)}, a{" "}
+            {KM.format(closest.km)} km.
+          </VisuallyHidden>
         )}
       </div>
+      {result?.kind === "ok" && (
+        <StationList
+          label="Estações mais próximas"
+          rows={result.stations.map(({ station, km }) => ({
+            station,
+            value: valueOf(station),
+            detail: `a ${KM.format(km)} km`,
+          }))}
+          selected={selected}
+          onSelect={onSelect}
+        />
+      )}
     </Stack>
   );
 }

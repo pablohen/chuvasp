@@ -27,6 +27,13 @@ export const rainUrl = (hours: RainWindow) =>
 /** Totals above these are a broken gauge, not rain. */
 const MAX_MM: Record<RainWindow, number> = { 1: 200, 6: 400, 24: 700 };
 
+/** Metro stations outside this box have a wrong position. */
+const inBox = (s: { latitude: number; longitude: number }) =>
+  s.latitude > -24.2 &&
+  s.latitude < -23.05 &&
+  s.longitude > -47.35 &&
+  s.longitude < -45.55;
+
 const ResponseSchema = z.object({ measurements: z.array(z.unknown()) });
 
 const coordinate = z
@@ -52,8 +59,11 @@ function readWindow(raw: unknown, hours: RainWindow): Map<string, RawStation> {
   for (const item of measurements) {
     const parsed = StationSchema.safeParse(item);
     if (!parsed.success) malformed++;
-    else if (METRO_CITIES.has(parsed.data.cod_ibge))
-      stations.set(parsed.data.station_prefix_id, parsed.data);
+    else if (METRO_CITIES.has(parsed.data.cod_ibge)) {
+      if (inBox(parsed.data))
+        stations.set(parsed.data.station_prefix_id, parsed.data);
+      else malformed++;
+    }
   }
   // A few bad rows are noise; most of them mean the format changed.
   if (malformed > measurements.length / 2)
