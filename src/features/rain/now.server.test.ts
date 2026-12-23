@@ -1,11 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import type { Db } from "mongodb";
+import type { LevelDoc } from "~/features/levels/collect.server";
+import type { WarningDoc } from "~/features/warnings/collect.server";
 import { openTestDb } from "~/lib/test-db";
 import type { SnapshotDoc, SourceDoc, StationDoc } from "./collect.server";
 import { buildNow } from "./now.server";
 import { NowResponseSchema } from "./schemas";
 
 const NOW = new Date("2026-12-22T21:10:00Z");
+const NEVER_READ = { lastSuccessAt: null, failing: false };
 const daysAgo = (d: number) => new Date(NOW.getTime() - d * 86_400_000);
 
 describe.skipIf(!process.env.MONGODB_TEST_URI)("buildNow", () => {
@@ -54,6 +57,8 @@ describe.skipIf(!process.env.MONGODB_TEST_URI)("buildNow", () => {
       snapshotAt: null,
       stations: [],
       sources: [{ id: "rain", lastSuccessAt: null, failing: false }],
+      levels: { status: NEVER_READ, stations: [] },
+      warnings: { inmet: NEVER_READ, cemaden: NEVER_READ, items: [] },
     });
   });
 
@@ -96,5 +101,90 @@ describe.skipIf(!process.env.MONGODB_TEST_URI)("buildNow", () => {
       },
     ]);
     expect(now.stations).toHaveLength(2);
+  });
+
+  it("returns the levels of the last 7 days", async () => {
+    const level = (_id: string, lastAt: Date): LevelDoc => ({
+      ...station(_id, lastAt),
+      trend: "rising",
+      changeCm: 12,
+    });
+    await db
+      .collection<LevelDoc>("levels")
+      .insertMany([level("river", NOW), level("gone", daysAgo(8))]);
+    await db.collection<SourceDoc>("sources").insertOne({
+      _id: "levels",
+      lastAttemptAt: NOW,
+      lastSuccessAt: NOW,
+      lastError: null,
+    });
+    const now = NowResponseSchema.parse(await buildNow(db, NOW));
+    expect(now.levels?.status).toEqual({
+      lastSuccessAt: NOW.toISOString(),
+      failing: false,
+    });
+    expect(now.levels?.stations).toEqual([
+      expect.objectContaining({ id: "river", trend: "rising", changeCm: 12 }),
+    ]);
+    // Tabs opened before this reject any other id.
+    expect(now.sources.map((s) => s.id)).toEqual(["rain"]);
+  });
+
+  describe("warnings", () => {
+    const warning = (
+      _id: string,
+      source: "inmet" | "cemaden",
+      lastSeenAt: Date,
+    ): WarningDoc => ({
+      _id,
+      source,
+      event: "Tempestade",
+      severity: 1,
+      severityLabel: "Perigo Potencial",
+      cities: ["3550308"],
+      startsAt: daysAgo(1),
+      endsAt: null,
+      firstSeenAt: daysAgo(1),
+      lastSeenAt,
+      risks: [],
+    });
+    const source = (
+      _id: SourceDoc["_id"],
+      lastSuccessAt: Date,
+      lastError: string | null = null,
+    ): SourceDoc => ({ _id, lastAttemptAt: NOW, lastSuccessAt, lastError });
+    const ids = async () => {
+      const now = NowResponseSchema.parse(await buildNow(db, NOW));
+      return now.warnings?.items.map((w) => w.id).sort();
+    };
+
+    it("drops those missing from the source's last good read", async () => {
+      await db
+        .collection<WarningDoc>("warnings")
+        .insertMany([
+          warning("inmet:1", "inmet", NOW),
+          warning("inmet:2", "inmet", daysAgo(0.1)),
+        ]);
+      await db.collection<SourceDoc>("sources").insertOne(source("inmet", NOW));
+      expect(await ids()).toEqual(["inmet:1"]);
+    });
+
+    it("keeps the last known ones while the source fails", async () => {
+      await db
+        .collection<WarningDoc>("warnings")
+        .insertOne(warning("cemaden:1", "cemaden", daysAgo(0.1)));
+      await db
+        .collection<SourceDoc>("sources")
+        .insertMany([
+          source("cemaden", daysAgo(0.1), "Cemaden: HTTP 500"),
+          source("inmet", NOW),
+        ]);
+      const now = await buildNow(db, NOW);
+      expect(now.warnings?.cemaden).toEqual({
+        lastSuccessAt: daysAgo(0.1).toISOString(),
+        failing: true,
+      });
+      expect(await ids()).toEqual(["cemaden:1"]);
+    });
   });
 });

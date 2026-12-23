@@ -49,22 +49,46 @@ describe("API errors", () => {
     expect(res.headers.get("Cache-Control")).toBe("no-store");
   });
 
-  it.skipIf(!process.env.MONGODB_TEST_URI)(
-    "answers 502 when SIBH is down",
-    async () => {
+  describe.skipIf(!process.env.MONGODB_TEST_URI)("collecting", () => {
+    let web: ReturnType<typeof spyOn>;
+    beforeEach(() => {
       process.env.MONGODB_URI = env.MONGODB_TEST_URI;
       process.env.MONGODB_DB = `chuvasp_test_${crypto.randomUUID().slice(0, 8)}`;
-      const down = spyOn(globalThis, "fetch").mockImplementation(
-        (async () =>
-          new Response("", { status: 500 })) as unknown as typeof fetch,
+    });
+    afterEach(async () => {
+      web.mockRestore();
+      const { getDb } = await import("~/lib/db.server");
+      await (await getDb()).dropDatabase();
+    });
+    const serve = (answer: (url: string) => Response) => {
+      web = spyOn(globalThis, "fetch").mockImplementation((async (
+        url: string,
+      ) => answer(String(url))) as unknown as typeof fetch);
+    };
+
+    it("answers 502 when every source is down", async () => {
+      serve(() => new Response("", { status: 500 }));
+      const res = await collect();
+      expect(res.status).toBe(502);
+      expect(await res.json()).toEqual({
+        rain: { ok: false, stations: 0 },
+        levels: { ok: false, stations: 0 },
+        warnings: { inmet: { ok: false }, cemaden: { ok: false } },
+      });
+    });
+
+    it("keeps the sources that work when another fails", async () => {
+      serve((url) =>
+        url.includes("inmet")
+          ? Response.json({ hoje: [], futuro: [] })
+          : new Response("", { status: 500 }),
       );
-      try {
-        expect((await collect()).status).toBe(502);
-      } finally {
-        down.mockRestore();
-        const { getDb } = await import("~/lib/db.server");
-        await (await getDb()).dropDatabase();
-      }
-    },
-  );
+      const res = await collect();
+      expect(res.status).toBe(502);
+      expect(await res.json()).toMatchObject({
+        rain: { ok: false },
+        warnings: { inmet: { ok: true }, cemaden: { ok: false } },
+      });
+    });
+  });
 });
