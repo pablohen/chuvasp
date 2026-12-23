@@ -1,0 +1,18 @@
+{
+  "alertas": [
+    {
+      "cod_alerta": 3890,
+      "datahoracriacao": "2026-12-14 23:08:03.459",
+      "ult_atualizacao": "2026-12-14 23:08:03.459",
+      "codibge": 3516408,
+      "evento": "Movimentos de Massa - Moderado",
+      "nivel": "Moderado",
+      "status": 1,
+      "uf": "SP",
+      "municipio": "FRANCO DA ROCHA",
+      "latitude": -23.314537924216,
+      "longitude": -46.736169175026
+    }
+  ],
+  "atualizado": "15-12-2026 02:10:01 UTC"
+}
