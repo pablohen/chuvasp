@@ -9,14 +9,18 @@ import {
   SimpleGrid,
   Skeleton,
   Stack,
+  Switch,
   Text,
   Title,
 } from "@mantine/core";
 import { ClockIcon, WarningCircleIcon } from "@phosphor-icons/react";
 import type { ReactNode } from "react";
+import { StationDetails } from "~/features/history/components/StationDetails";
+import { LevelLegend } from "~/features/levels/components/LevelLegend";
+import { WarningList } from "~/features/warnings/components/WarningList";
 import { shortMoment } from "~/lib/dates";
 import { legend } from "../bands";
-import type { NowResponse, Station } from "../schemas";
+import type { LevelStation, NowResponse, Station } from "../schemas";
 import {
   type Band,
   formatAgo,
@@ -89,9 +93,14 @@ type Props = {
   window: RainWindow;
   onWindowChange: (w: RainWindow) => void;
   valueOf: (station: Station) => string;
-  selected: string | undefined;
+  selected: Station | LevelStation | undefined;
   onSelect: (id: string) => void;
   nearMe: ReactNode;
+  search: ReactNode;
+  showLevels: boolean;
+  onShowLevels: (on: boolean) => void;
+  warning: string | undefined;
+  onWarning: (id: string | undefined) => void;
 };
 
 function Readings({
@@ -101,7 +110,20 @@ function Readings({
   selected,
   onSelect,
   nearMe,
-}: Pick<Props, "window" | "valueOf" | "selected" | "onSelect" | "nearMe"> & {
+  showLevels,
+  onShowLevels,
+  nowMs,
+}: Pick<
+  Props,
+  | "window"
+  | "valueOf"
+  | "selected"
+  | "onSelect"
+  | "nearMe"
+  | "showLevels"
+  | "onShowLevels"
+  | "nowMs"
+> & {
   data: NowResponse;
 }) {
   const visible = visibleStations(data.stations, w);
@@ -118,6 +140,18 @@ function Readings({
         ))}
       </SimpleGrid>
 
+      {data.levels && (
+        <Stack gap={6}>
+          <Switch
+            size="sm"
+            label="Nível dos rios"
+            checked={showLevels}
+            onChange={(e) => onShowLevels(e.currentTarget.checked)}
+          />
+          {showLevels && <LevelLegend levels={data.levels} nowMs={nowMs} />}
+        </Stack>
+      )}
+
       {nearMe}
 
       <Stack gap={4}>
@@ -128,7 +162,7 @@ function Readings({
           <StationList
             label="Onde mais choveu"
             rows={top.map((station) => ({ station, value: valueOf(station) }))}
-            selected={selected}
+            selected={selected?.id}
             onSelect={onSelect}
           />
         ) : (
@@ -158,6 +192,9 @@ export function RainPanel({
   nowMs,
   window: w,
   onWindowChange,
+  search,
+  warning,
+  onWarning,
   ...readings
 }: Props) {
   const failing = refreshFailed || data?.sources.some((s) => s.failing);
@@ -205,6 +242,15 @@ export function RainPanel({
             <Text size="sm">Aguardando a primeira coleta de dados.</Text>
           ) : (
             <>
+              {search}
+              {data.warnings && (
+                <WarningList
+                  warnings={data.warnings}
+                  nowMs={nowMs}
+                  selected={warning}
+                  onSelect={onWarning}
+                />
+              )}
               <Age data={data} nowMs={nowMs} />
               {failing && (
                 <Group gap={6} wrap="nowrap">
@@ -214,6 +260,9 @@ export function RainPanel({
                     {formatAgo(data.snapshotAt, nowMs)}.
                   </Text>
                 </Group>
+              )}
+              {readings.selected && (
+                <StationDetails station={readings.selected} />
               )}
               <SegmentedControl
                 fullWidth
@@ -227,7 +276,7 @@ export function RainPanel({
                 ]}
                 aria-label="Chuva acumulada nas últimas"
               />
-              <Readings data={data} window={w} {...readings} />
+              <Readings data={data} window={w} nowMs={nowMs} {...readings} />
             </>
           )}
 

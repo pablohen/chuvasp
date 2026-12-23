@@ -1,6 +1,6 @@
 import "maplibre-gl/dist/maplibre-gl.css";
 import { useComputedColorScheme } from "@mantine/core";
-import type { FeatureCollection, Point } from "geojson";
+import type { FeatureCollection, MultiPolygon, Point } from "geojson";
 import {
   type CircleLayerSpecification,
   type ExpressionSpecification,
@@ -17,8 +17,22 @@ import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?url";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { shortMoment } from "~/lib/dates";
 import { autoHideAttribution } from "~/lib/map-attribution";
-import { HALO, NEUTRAL, RAIN_COLORS, type Scheme } from "../bands";
-import type { Station } from "../schemas";
+import {
+  drawLevelIcon,
+  type LevelIcon,
+  levelIconOf,
+} from "~/features/levels/icons";
+import { trendText } from "~/features/levels/text";
+import {
+  HALO,
+  LEVEL_COLOR,
+  NEUTRAL,
+  RAIN_COLORS,
+  type Scheme,
+  WARNING_COLORS,
+} from "../bands";
+import metroCities from "../metro-cities.json";
+import type { LevelStation, Station, Warning } from "../schemas";
 import { type Band, bandOf, rainOf, shortName } from "../view";
 import type { RainWindow } from "../windows";
 import { MapNotice } from "./MapNotice";
@@ -50,6 +64,8 @@ const METRO_BOUNDS: [number, number, number, number] = [
 ];
 const SOURCE = "stations";
 const LAYER = "stations";
+const LEVELS = "levels";
+const WARNING = "warning";
 const STATION_ZOOM = 12;
 /** How far from a dot a tap still counts: dry ones are 8 px wide. */
 const TAP_PX = 14;
@@ -128,8 +144,108 @@ const NUMBER = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 1 });
 const amount = (mm: number | null) =>
   mm === null ? "sem dados" : `${NUMBER.format(mm)} mm`;
 
+function toLevelFeatures(
+  levels: LevelStation[],
+): FeatureCollection<Point, { id: string; icon: LevelIcon; moving: number }> {
+  return {
+    type: "FeatureCollection",
+    features: levels.map((s) => ({
+      type: "Feature",
+      id: Number(s.id),
+      geometry: { type: "Point", coordinates: [s.lon, s.lat] },
+      properties: {
+        id: s.id,
+        icon: levelIconOf(s.trend),
+        moving: s.trend === "rising" ? 2 : s.trend === "falling" ? 1 : 0,
+      },
+    })),
+  };
+}
+
+/** The municipalities a warning covers. */
+function toArea(
+  warning: Warning | undefined,
+): FeatureCollection<MultiPolygon, { severity: number }> {
+  const rings = metroCities as unknown as Record<string, [number, number][][]>;
+  return {
+    type: "FeatureCollection",
+    features: (warning?.cities ?? []).map((code) => ({
+      type: "Feature",
+      geometry: {
+        type: "MultiPolygon",
+        coordinates: (rings[code] ?? []).map((ring) => [ring]),
+      },
+      properties: { severity: warning?.severity ?? 1 },
+    })),
+  };
+}
+
+/** Adds our images, sources and layers to a style that has just loaded. */
+function addLayers(
+  map: MapLibreMap,
+  scheme: Scheme,
+  data: {
+    features: ReturnType<typeof toFeatures>;
+    levelFeatures: ReturnType<typeof toLevelFeatures>;
+    area: ReturnType<typeof toArea>;
+  },
+) {
+  const [mild, high, extreme] = WARNING_COLORS[scheme];
+  const color: ExpressionSpecification = [
+    "match",
+    ["get", "severity"],
+    1,
+    mild,
+    2,
+    high,
+    extreme,
+  ];
+  map.addSource(WARNING, { type: "geojson", data: data.area });
+  map.addLayer({
+    id: `${WARNING}-fill`,
+    type: "fill",
+    source: WARNING,
+    paint: { "fill-color": color, "fill-opacity": 0.12 },
+  });
+  map.addLayer({
+    id: `${WARNING}-line`,
+    type: "line",
+    source: WARNING,
+    paint: { "line-color": color, "line-width": 1.5 },
+  });
+  map.addSource(SOURCE, { type: "geojson", data: data.features });
+  map.addLayer({
+    id: LAYER,
+    type: "circle",
+    source: SOURCE,
+    paint: circlePaint(scheme),
+    // The wettest on top.
+    layout: { "circle-sort-key": ["get", "mm"] },
+  });
+  for (const icon of ["rising", "steady", "falling", "none"] as const)
+    map.addImage(
+      `level-${icon}`,
+      drawLevelIcon(icon, LEVEL_COLOR[scheme], HALO[scheme]),
+      { pixelRatio: 2 },
+    );
+  map.addSource(LEVELS, { type: "geojson", data: data.levelFeatures });
+  map.addLayer({
+    id: LEVELS,
+    type: "symbol",
+    source: LEVELS,
+    layout: {
+      "icon-image": ["concat", "level-", ["get", "icon"]],
+      "icon-size": ["interpolate", ["linear"], ["zoom"], 8, 0.6, 13, 1.1],
+      // Every station shows, however crowded; moving ones on top.
+      "icon-allow-overlap": true,
+      "icon-ignore-placement": true,
+      "symbol-sort-key": ["get", "moving"],
+    },
+  });
+}
+
 /** Popup body, built from DOM nodes and text: names come from SIBH. */
-function popupContent(s: Station): HTMLElement {
+function popupContent(s: Station | LevelStation): HTMLElement {
   const el = <K extends keyof HTMLElementTagNameMap>(
     tag: K,
     text: string,
@@ -151,6 +267,22 @@ function popupContent(s: Station): HTMLElement {
     }),
     el("div", `${s.city} · ${s.owner}`, dimmed),
   );
+  const lastReading = el(
+    "div",
+    `Última leitura: ${shortMoment(new Date(s.lastAt))} (Brasília)`,
+    dimmed,
+  );
+  if ("trend" in s) {
+    root.append(
+      el("div", trendText(s), { fontWeight: "600", margin: "8px 0 2px" }),
+      el("div", "Não indica risco de transbordamento.", {
+        ...dimmed,
+        marginBottom: "8px",
+      }),
+      lastReading,
+    );
+    return root;
+  }
   const rows = document.createElement("dl");
   Object.assign(rows.style, {
     display: "grid",
@@ -167,22 +299,20 @@ function popupContent(s: Station): HTMLElement {
       el("dt", label, dimmed),
       el("dd", amount(mm), { margin: "0", fontWeight: "600" }),
     );
-  root.append(
-    rows,
-    el(
-      "div",
-      `Última leitura: ${shortMoment(new Date(s.lastAt))} (Brasília)`,
-      dimmed,
-    ),
-  );
+  root.append(rows, lastReading);
   return root;
 }
 
 type MapProps = {
   stations: Station[];
   window: RainWindow;
-  selected: Station | undefined;
+  levels: LevelStation[];
+  selected: Station | LevelStation | undefined;
   onSelect: (id: string | undefined) => void;
+  /** The warning whose area is drawn. */
+  warning: Warning | undefined;
+  /** An area to show; `nonce` changes on every request. */
+  focus: { bounds: [number, number, number, number]; nonce: number } | null;
   /** The visitor's position; `nonce` changes on every request. */
   visitor: { lat: number; lon: number; nonce: number } | null;
 };
@@ -191,8 +321,11 @@ type MapProps = {
 export default function RainMap({
   stations,
   window: rainWindow,
+  levels,
   selected,
   onSelect,
+  warning,
+  focus,
   visitor,
 }: MapProps) {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -210,9 +343,11 @@ export default function RainMap({
     () => toFeatures(stations, rainWindow),
     [stations, rainWindow],
   );
+  const levelFeatures = useMemo(() => toLevelFeatures(levels), [levels]);
+  const area = useMemo(() => toArea(warning), [warning]);
   // The latest props, for handlers registered once.
-  const latest = useRef({ features, onSelect, selected });
-  latest.current = { features, onSelect, selected };
+  const latest = useRef({ features, levelFeatures, area, onSelect, selected });
+  latest.current = { features, levelFeatures, area, onSelect, selected };
 
   useEffect(() => {
     if (!containerRef.current) return;
@@ -224,7 +359,7 @@ export default function RainMap({
       attributionControl: {
         compact: true,
         customAttribution:
-          'Chuva: <a href="https://cth.daee.sp.gov.br/sibh/" target="_blank" rel="noreferrer">SIBH / SP Águas</a>',
+          'Chuva e rios: <a href="https://cth.daee.sp.gov.br/sibh/" target="_blank" rel="noreferrer">SIBH / SP Águas</a>',
       },
       locale: {
         "NavigationControl.ZoomIn": "Aproximar",
@@ -251,26 +386,14 @@ export default function RainMap({
     // Not "load", which waits for every basemap tile.
     map.on("style.load", () => {
       styled = true;
-      // A theme swap brings the layer along.
-      if (map.getSource(SOURCE)) return;
-      map.addSource(SOURCE, {
-        type: "geojson",
-        data: latest.current.features,
-      });
-      map.addLayer({
-        id: LAYER,
-        type: "circle",
-        source: SOURCE,
-        paint: circlePaint(styleScheme.current),
-        // The wettest on top.
-        layout: { "circle-sort-key": ["get", "mm"] },
-      });
+      if (!map.getSource(SOURCE))
+        addLayers(map, styleScheme.current, latest.current);
       setReady(true);
     });
     map.on("click", ({ point }) => {
       if (!map.getLayer(LAYER)) return;
       const at = (box: Parameters<typeof map.queryRenderedFeatures>[0]) =>
-        map.queryRenderedFeatures(box, { layers: [LAYER] });
+        map.queryRenderedFeatures(box, { layers: [LEVELS, LAYER] });
       // The topmost dot under the pointer, else the closest one in reach.
       const distance = (f: ReturnType<typeof at>[number]) =>
         map
@@ -285,12 +408,14 @@ export default function RainMap({
       const id = hit?.properties.id;
       if (id !== undefined) latest.current.onSelect(String(id));
     });
-    map.on("mouseenter", LAYER, () => {
-      map.getCanvas().style.cursor = "pointer";
-    });
-    map.on("mouseleave", LAYER, () => {
-      map.getCanvas().style.cursor = "";
-    });
+    for (const layer of [LAYER, LEVELS]) {
+      map.on("mouseenter", layer, () => {
+        map.getCanvas().style.cursor = "pointer";
+      });
+      map.on("mouseleave", layer, () => {
+        map.getCanvas().style.cursor = "";
+      });
+    }
     return () => {
       cancelAutoHide();
       setReady(false);
@@ -302,27 +427,30 @@ export default function RainMap({
 
   useEffect(() => {
     if (!ready) return;
-    mapRef.current?.getSource<GeoJSONSource>(SOURCE)?.setData(features);
-  }, [ready, features]);
+    const set = (id: string, data: FeatureCollection) =>
+      mapRef.current?.getSource<GeoJSONSource>(id)?.setData(data);
+    set(SOURCE, features);
+    set(LEVELS, levelFeatures);
+    set(WARNING, area);
+  }, [ready, features, levelFeatures, area]);
 
-  // The theme changed: swap the basemap and carry our layer over.
+  // The theme changed: swap the basemap. "style.load" adds our layers again,
+  // so the swap must not be a diff, which wouldn't fire it.
   useEffect(() => {
     const map = mapRef.current;
     if (!ready || !map || styleScheme.current === scheme) return;
     styleScheme.current = scheme;
-    map.setStyle(STYLE_URL[scheme], {
-      transformStyle: (previous, next) => {
-        const source = previous?.sources[SOURCE];
-        const layer = previous?.layers.find((l) => l.id === LAYER);
-        if (!source || layer?.type !== "circle") return next;
-        return {
-          ...next,
-          sources: { ...next.sources, [SOURCE]: source },
-          layers: [...next.layers, { ...layer, paint: circlePaint(scheme) }],
-        };
-      },
-    });
+    map.setStyle(STYLE_URL[scheme], { diff: false });
   }, [ready, scheme]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!ready || !map || !focus) return;
+    map.fitBounds(focus.bounds, {
+      padding: panelPadding(map.getContainer()),
+      duration: 800,
+    });
+  }, [ready, focus]);
 
   // Open the selected station once per selection: refreshed readings must
   // not move the map.
@@ -393,7 +521,7 @@ export default function RainMap({
       <section
         ref={containerRef}
         style={{ position: "absolute", inset: 0 }}
-        aria-label="Mapa da chuva"
+        aria-label="Mapa da chuva e dos rios"
       />
       {plain && (
         <MapNotice>

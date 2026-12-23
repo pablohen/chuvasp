@@ -26,6 +26,22 @@ export const HALO: Record<Scheme, string> = {
   dark: "#0c0c0c",
 };
 
+/**
+ * River levels: one colour, since the shape tells the trend. The dataviz
+ * validator tells it apart from every rain band.
+ */
+export const LEVEL_COLOR: Record<Scheme, string> = {
+  light: "#8f5200",
+  dark: "#c98a1b",
+};
+/** Warnings, mildest first, after INMET's yellow, orange and red. Always with a
+ * word: the validator accepts their separation, not their lightness range. */
+export const WARNING_COLORS: Record<Scheme, readonly [string, string, string]> =
+  {
+    light: ["#c08a00", "#c8420a", "#7d1128"],
+    dark: ["#f7dc6f", "#e8792b", "#e0315a"],
+  };
+
 const range = (from: number, to?: number) =>
   to === undefined ? `${from} mm ou mais` : `${from} a ${to} mm`;
 
