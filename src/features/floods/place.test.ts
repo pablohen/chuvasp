@@ -1,7 +1,13 @@
 import { describe, expect, it } from "bun:test";
 import checked from "./fixtures/checked-places.json";
 import { parseFloods } from "./parse";
-import { indexStreets, loadStreets, type Place, placeFlood } from "./place";
+import {
+  indexStreets,
+  loadStreets,
+  onceLoaded,
+  type Place,
+  placeFlood,
+} from "./place";
 
 // A made-up city: metres east and north of a corner, turned into degrees.
 const LON = -46.7;
@@ -246,11 +252,42 @@ describe("placeFlood, on a riverside highway", () => {
     }
   });
 
-  it("marks both when CGE doesn't say", () => {
-    expect(place(streets, "MARGINAL TIETE")).toMatchObject({
-      lines: [expect.anything(), expect.anything()],
-    });
+  it("marks the bank that CGE's direction names", () => {
+    for (const [direction, y] of [
+      ["A SENNA/CASTELO B - CENTRAL", 1150],
+      ["CASTELO B/A SENNA - EXP", 1000],
+    ] as const) {
+      const found = placeFlood(
+        {
+          street: "MARGINAL TIETE",
+          reference: "PTE DO LIMAO",
+          district: "Sé",
+          direction,
+        },
+        streets,
+      );
+      expect(metresFrom(found, 1500, y)).toBeLessThan(3);
+    }
   });
+
+  it.each([undefined, null, "AMBOS"])(
+    "marks both banks, not a point, when the direction is %p",
+    (direction) => {
+      const found = placeFlood(
+        {
+          street: "MARGINAL TIETE",
+          reference: "PTE DO LIMAO",
+          district: "Sé",
+          direction,
+        },
+        streets,
+      );
+      expect(found).toMatchObject({
+        precision: "street",
+        lines: [expect.anything(), expect.anything()],
+      });
+    },
+  );
 });
 
 describe("placeFlood, along a street", () => {
@@ -488,10 +525,30 @@ describe("placeFlood, on the real streets", () => {
             ? found.lines
             : [];
       for (const point of along ?? [at]) {
-        expect(metresToLines(point as number[], placed)).toBeLessThan(100);
+        // The river's two banks are about 100 m apart.
+        expect(metresToLines(point as number[], placed)).toBeLessThan(
+          street.includes("MARGINAL") ? 40 : 100,
+        );
       }
     },
   );
+
+  it("puts a riverside flood on its own bank", async () => {
+    // 2020-02-10. The central carriageway to Castelo Branco, at the bridge, in
+    // GeoSampa's street register.
+    const register = [-46.66667, -23.51457];
+    const found = placeFlood(
+      {
+        street: "MARGINAL TIETE",
+        reference: "PTE DO LIMAO-ADHEMAR F. DA SILVA",
+        district: "Casa Verde",
+        direction: "A SENNA/CASTELO B - CENTRAL",
+      },
+      await loadStreets(),
+    );
+    if (found.precision !== "intersection") throw new Error(found.precision);
+    expect(metresToLines(register, [[found.at]])).toBeLessThan(40);
+  });
 
   it("places most of a heavy day, quickly", async () => {
     const day = "2026-12-16";
@@ -505,5 +562,19 @@ describe("placeFlood, on the real streets", () => {
       places.filter((p) => p === precision).length;
     expect(count("intersection")).toBeGreaterThanOrEqual(65);
     expect(count("none")).toBeLessThanOrEqual(12);
+  });
+});
+
+describe("onceLoaded", () => {
+  it("loads once, but tries again after a failure", async () => {
+    let calls = 0;
+    const load = onceLoaded(async () => {
+      calls++;
+      if (calls === 1) throw new Error("unreadable");
+      return calls;
+    });
+    await expect(load()).rejects.toThrow("unreadable");
+    expect(await Promise.all([load(), load()])).toEqual([2, 2]);
+    expect(await load()).toBe(2);
   });
 });

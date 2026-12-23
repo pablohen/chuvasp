@@ -2,6 +2,7 @@ import {
   type Heading,
   headingOf,
   isOneLetterOff,
+  isRiverside,
   normalizeStreet,
 } from "./names";
 
@@ -348,12 +349,15 @@ const bridgesIn = (named: Named[], type: string): Piece[] =>
     )
     .flatMap(({ street }) => piecesOf(street));
 
-/** The Pinheiros runs a little west of north. */
+/**
+ * The Pinheiros runs a little west of north. The Tietê has two bends where its
+ * eastward traffic goes almost due north.
+ */
 const TOWARDS: Record<Heading, Point> = {
   north: [-0.3, 1],
   south: [0.3, -1],
-  east: [1, 0],
-  west: [-1, 0],
+  east: [1, 0.3],
+  west: [-1, -0.3],
 };
 
 /**
@@ -463,19 +467,26 @@ function areWithin(a: Piece, b: Piece, metres: number): boolean {
  * street misleads people in a storm.
  */
 export function placeFlood(
-  flood: { street: string; reference: string | null; district: string },
+  flood: {
+    street: string;
+    reference: string | null;
+    district: string;
+    direction?: string | null;
+  },
   streets: StreetIndex,
 ): Place {
   const name = districtKey(flood.district);
   const district = streets.districts.get(DISTRICT_ALIASES[name] ?? name);
   if (!district) return NOWHERE;
-  const heading = headingOf(flood.street);
+  const heading = headingOf(flood.street, flood.direction);
   const flooded = findStreet(flood.street, streets).filter(
     (piece) => !heading || goes(heading, piece),
   );
   if (!flooded.length) return NOWHERE;
 
-  if (flood.reference && isStreet(flood.reference)) {
+  // Without a heading, a point could be on the wrong bank of the river.
+  const hasOneBank = heading !== null || !isRiverside(flood.street);
+  if (hasOneBank && flood.reference && isStreet(flood.reference)) {
     const reference = findStreet(flood.reference, streets);
     const corner = findCorner(flooded, reference, district);
     if (corner) return { precision: "intersection", at: toDegrees(corner) };
@@ -492,15 +503,23 @@ export function placeFlood(
   };
 }
 
-let loading: Promise<StreetIndex> | undefined;
+/** Keeps what was loaded for the next calls. After a failure it tries again. */
+export function onceLoaded<T>(load: () => Promise<T>): () => Promise<T> {
+  let loading: Promise<T> | undefined;
+  return () => {
+    loading ??= load().catch((err: unknown) => {
+      loading = undefined;
+      throw err;
+    });
+    return loading;
+  };
+}
 
 /** The city's streets. The 7 MB file is read once, when first needed. */
-export function loadStreets(): Promise<StreetIndex> {
-  loading ??= Promise.all([
+export const loadStreets: () => Promise<StreetIndex> = onceLoaded(async () => {
+  const [streets, districts] = await Promise.all([
     import("./streets.generated.js"),
     import("./subprefectures.json"),
-  ]).then(([streets, districts]) =>
-    indexStreets(JSON.parse(streets.default), districts.default),
-  );
-  return loading;
-}
+  ]);
+  return indexStreets(JSON.parse(streets.default), districts.default);
+});

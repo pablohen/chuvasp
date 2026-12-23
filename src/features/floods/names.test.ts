@@ -1,5 +1,10 @@
 import { describe, expect, it } from "bun:test";
-import { headingOf, isOneLetterOff, normalizeStreet } from "./names";
+import {
+  headingOf,
+  isOneLetterOff,
+  isRiverside,
+  normalizeStreet,
+} from "./names";
 
 describe("normalizeStreet", () => {
   it.each([
@@ -46,16 +51,43 @@ describe("normalizeStreet", () => {
   });
 });
 
+describe("isRiverside", () => {
+  it.each([
+    ["MARGINAL TIETE (CASA VERDE)", true],
+    ["AV. MARGINAL TIETE CBAS", true],
+    ["MARGINAL PINHEIROS INTCB", true],
+    ["AV OTAVIANO ALVES DE LIMA", false],
+    ["AV MARGINAL DO ORATORIO", false],
+  ])("%s: %p", (raw, expected) => {
+    expect(isRiverside(raw)).toBe(expected);
+  });
+});
+
 describe("headingOf", () => {
   it.each([
-    ["MARGINAL TIETE ASCB EXPRESSA", "west"],
-    ["MARGINAL TIETE CBAS CENTRAL (CASA VERDE)", "east"],
-    ["MARGINAL PINHEIROS INTCB", "north"],
-    ["MARGINAL PINHEIROS CBINT", "south"],
-    ["MARGINAL TIETE", null],
-    ["AV PAULISTA", null],
-  ] as const)("%s: %p", (raw, heading) => {
-    expect(headingOf(raw)).toBe(heading);
+    ["MARGINAL TIETE ASCB EXPRESSA", null, "west"],
+    ["MARGINAL TIETE CBAS CENTRAL (CASA VERDE)", null, "east"],
+    ["AV. MARGINAL TIETE CBAS", null, "east"],
+    ["AV MARGINAL TIETE CBAS", null, "east"],
+    ["AVENIDA MARGINAL TIETE CBAS", null, "east"],
+    ["MARGINAL PINHEIROS INTCB", null, "north"],
+    ["MARGINAL PINHEIROS CBINT", null, "south"],
+    // CGE's text, when the name has no code.
+    ["MARGINAL TIETE", "A SENNA/CASTELO B - CENTRAL", "west"],
+    ["MARGINAL TIETE", "CASTELO B/A SENNA - EXP", "east"],
+    ["MARGINAL TIETE", "C BRANCO/A SENNA - LOCAL", "east"],
+    ["MARGINAL PINHEIROS", "INTERLAGOS/CASTELO", "north"],
+    ["MARGINAL PINHEIROS", "CASTELO/INTERLAGOS - LOCAL", "south"],
+    ["MARGINAL TIETE CBAS", "A SENNA/CASTELO B", "east"],
+    // Nothing to go by, or the other river's direction.
+    ["MARGINAL TIETE", null, null],
+    ["MARGINAL TIETE", "AMBOS", null],
+    ["MARGINAL TIETE", "MAUA/A SENNA", null],
+    ["MARGINAL TIETE", "INTERLAGOS/CASTELO", null],
+    ["MARGINAL PINHEIROS", "A SENNA/CASTELO B", null],
+    ["AV PAULISTA", "A SENNA/CASTELO B", null],
+  ] as const)("%s, %p: %p", (raw, direction, heading) => {
+    expect(headingOf(raw, direction)).toBe(heading);
   });
 });
 

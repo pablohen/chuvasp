@@ -77,14 +77,19 @@ const LINKING = new Set(["DE", "DA", "DO", "DOS", "DAS", "E"]);
 export type Heading = "north" | "south" | "east" | "west";
 
 /**
- * Which way the traffic goes in CGE's codes for the riverside highways: from
- * Ayrton Senna to Castelo Branco, from Interlagos to Castelo Branco, and back.
+ * Which way the traffic of the riverside highways goes, by river: in the codes
+ * CGE puts in their names (ASCB is Ayrton Senna to Castelo Branco, INTCB is
+ * Interlagos to Castelo Branco), and in the text of its direction field.
  */
-const HEADINGS: Record<string, Heading> = {
-  ASCB: "west",
-  CBAS: "east",
-  INTCB: "north",
-  CBINT: "south",
+const HEADINGS: Record<string, [heading: Heading, sign: RegExp][]> = {
+  TIETE: [
+    ["west", /\bASCB\b|^A SENNA\/C/],
+    ["east", /\bCBAS\b|^(CASTELO|C BRANCO)[^/]*\/A SENNA/],
+  ],
+  PINHEIROS: [
+    ["north", /\bINTCB\b|^INTERLAGOS\/C/],
+    ["south", /\bCBINT\b|^(CASTELO|C BRANCO)[^/]*\/INTERLAGOS/],
+  ],
 };
 
 /** The carriageways of the riverside highways. */
@@ -119,11 +124,28 @@ export function normalizeStreet(raw: string): { type: string; key: string } {
   return { type, key };
 }
 
-/** The direction in CGE's name for a riverside highway, if it gives one. */
-export function headingOf(raw: string): Heading | null {
-  const [, code = ""] =
-    /^\s*MARGINAL\s.*\b(ASCB|CBAS|INTCB|CBINT)\b/.exec(raw.toUpperCase()) ?? [];
-  return HEADINGS[code] ?? null;
+/** The river of a highway that runs on both of its banks under one name. */
+const riverOf = (raw: string) =>
+  /^MARGINAL (?:RIO )?(TIETE|PINHEIROS)$/.exec(normalizeStreet(raw).key)?.[1];
+
+export const isRiverside = (raw: string) => riverOf(raw) !== undefined;
+
+/**
+ * Which way a riverside highway goes, so on which bank it is, from its name or
+ * else from CGE's direction. Null when neither says.
+ */
+export function headingOf(
+  raw: string,
+  direction?: string | null,
+): Heading | null {
+  const signs = HEADINGS[riverOf(raw) ?? ""] ?? [];
+  for (const text of [raw, direction ?? ""]) {
+    const found = signs.find(([, sign]) =>
+      sign.test(text.trim().toUpperCase()),
+    );
+    if (found) return found[0];
+  }
+  return null;
 }
 
 /**
