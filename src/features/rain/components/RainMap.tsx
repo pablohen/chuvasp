@@ -51,6 +51,8 @@ const METRO_BOUNDS: [number, number, number, number] = [
 const SOURCE = "stations";
 const LAYER = "stations";
 const STATION_ZOOM = 12;
+/** How far from a dot a tap still counts: dry ones are 8 px wide. */
+const TAP_PX = 14;
 
 /** The panel covers the left on desktop and the bottom 45% on phones. */
 function panelPadding(container: HTMLElement) {
@@ -265,9 +267,22 @@ export default function RainMap({
       });
       setReady(true);
     });
-    map.on("click", LAYER, (e) => {
-      // Features come topmost first.
-      const id = e.features?.[0]?.properties?.id;
+    map.on("click", ({ point }) => {
+      if (!map.getLayer(LAYER)) return;
+      const at = (box: Parameters<typeof map.queryRenderedFeatures>[0]) =>
+        map.queryRenderedFeatures(box, { layers: [LAYER] });
+      // The topmost dot under the pointer, else the closest one in reach.
+      const distance = (f: ReturnType<typeof at>[number]) =>
+        map
+          .project((f.geometry as Point).coordinates as [number, number])
+          .dist(point);
+      const hit =
+        at(point)[0] ??
+        at([
+          [point.x - TAP_PX, point.y - TAP_PX],
+          [point.x + TAP_PX, point.y + TAP_PX],
+        ]).sort((a, b) => distance(a) - distance(b))[0];
+      const id = hit?.properties.id;
       if (id !== undefined) latest.current.onSelect(String(id));
     });
     map.on("mouseenter", LAYER, () => {
