@@ -20,6 +20,12 @@ const unproject = (x: number, y: number): [number, number] => [
 const PIXEL = 10.9;
 export const TILE_WIDTH = 2400;
 export const TILE_HEIGHT = 3680;
+/** The overviews have this many times fewer pixels each way. */
+export const OVERVIEW_SCALE = 4;
+/** The images' only colour: red, green, blue. */
+export const AREA_COLOR = [0x6b, 0x7f, 0x99] as const;
+/** Light enough to read the streets below it. */
+export const AREA_OPACITY = { light: 0.5, dark: 0.45 } as const;
 // Just north-west of the city; two tiles each way reach past its other side.
 const [WEST, NORTH] = project(-46.83, -23.35);
 
@@ -36,7 +42,10 @@ const corner = (column: number, row: number) =>
     NORTH - row * TILE_HEIGHT * PIXEL,
   );
 const tile = (name: string, column: number, row: number) => ({
+  name,
   url: `/flood-areas/${name}.png`,
+  /** For the whole city at once: MapLibre can't shrink an image smoothly. */
+  overviewUrl: `/flood-areas/${name}-overview.png`,
   /** Top left, top right, bottom right, bottom left. */
   coordinates: [
     corner(column, row),
@@ -52,6 +61,8 @@ export const FLOOD_AREAS = [
   tile("sw", 0, 1),
   tile("se", 1, 1),
 ];
+/** The ones worth loading: the south-east has no estimate at all. */
+export const PAINTED_AREAS = FLOOD_AREAS.filter(({ name }) => name !== "se");
 
 /**
  * Whether the source covers the whole city. It does not: it has 41 river basins,

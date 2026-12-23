@@ -3,7 +3,11 @@ import { useInterval } from "@mantine/hooks";
 import { ClientOnly } from "@tanstack/react-router";
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { floodBounds, groupFloods } from "~/features/floods/components/floods";
-import { floodsProblem, noFloodsText } from "~/features/floods/text";
+import {
+  floodsProblem,
+  floodsProblemSpoken,
+  noFloodsText,
+} from "~/features/floods/text";
 import { SearchBox } from "~/features/search/components/SearchBox";
 import { warningPhase } from "~/features/warnings/active";
 import { AppHeader } from "~/lib/app-header";
@@ -95,7 +99,7 @@ export function RainView({ search, onSearchChange }: Props) {
       }));
   };
   const [revealFlood, setRevealFlood] = useState(
-    search.flood ? { id: search.flood } : null,
+    search.flood ? { id: search.flood, above: false } : null,
   );
   const selectFlood = (id: string | undefined) => {
     showFlood(allFloods.find((f) => f.id === id));
@@ -125,6 +129,9 @@ export function RainView({ search, onSearchChange }: Props) {
     }
     onSearchChange({ ...stationPatch(item), flood: undefined });
   };
+
+  const [areasFailed, setAreasFailed] = useState(false);
+  const [areasAttempt, setAreasAttempt] = useState(0);
 
   const [position, setPosition] = useState<
     (Position & { nonce: number }) | null
@@ -164,11 +171,14 @@ export function RainView({ search, onSearchChange }: Props) {
                   floods={floods}
                   selectedFlood={flood?.id}
                   onSelectFlood={(id) => {
-                    setRevealFlood({ id });
+                    setRevealFlood({ id, above: nearby });
                     selectFlood(id);
                   }}
                   nowMs={nowMs}
                   warning={warning}
+                  areas={search.areas ?? false}
+                  areasAttempt={areasAttempt}
+                  onAreasFailed={setAreasFailed}
                   focus={focus}
                   visitor={visitor}
                 />
@@ -194,6 +204,12 @@ export function RainView({ search, onSearchChange }: Props) {
             onShowLevels={(on) =>
               onSearchChange({ levels: on ? true : undefined })
             }
+            showAreas={search.areas ?? false}
+            onShowAreas={(on) =>
+              onSearchChange({ areas: on ? true : undefined })
+            }
+            areasFailed={areasFailed}
+            onRetryAreas={() => setAreasAttempt((n) => n + 1)}
             warning={warning?.id}
             onWarning={(id) => onSearchChange({ warning: id })}
             showFloods={search.floods !== false}
@@ -203,8 +219,12 @@ export function RainView({ search, onSearchChange }: Props) {
             flood={flood?.id}
             onFlood={selectFlood}
             revealFlood={revealFlood}
-            nearMe={
+            nearOpen={nearby}
+            chosenFlood={flood}
+            nearMe={(above) => (
               <NearMe
+                above={above}
+                onClose={() => setPosition(null)}
                 result={nearMe}
                 onPosition={(p) =>
                   setPosition((old) => ({ ...p, nonce: (old?.nonce ?? 0) + 1 }))
@@ -216,13 +236,14 @@ export function RainView({ search, onSearchChange }: Props) {
                 floodTexts={
                   data?.floods && {
                     problem: floodsProblem(data.floods.status, nowMs),
+                    spoken: floodsProblemSpoken(data.floods.status, nowMs),
                     none: noFloodsText(data.floods.status, allFloods, nowMs),
                   }
                 }
                 selectedFlood={flood?.id}
                 onSelectFlood={selectFlood}
               />
-            }
+            )}
           />
         </Box>
       </AppShell.Main>

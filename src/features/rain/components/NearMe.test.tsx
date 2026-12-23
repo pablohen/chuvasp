@@ -1,7 +1,12 @@
 import { describe, expect, it } from "bun:test";
 import { MantineProvider } from "@mantine/core";
+import type React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { COVERAGE } from "~/features/floods/text";
+import {
+  COVERAGE,
+  floodsProblem,
+  floodsProblemSpoken,
+} from "~/features/floods/text";
 import type { NearMeResult } from "../near-me";
 import type { Flood, Station } from "../schemas";
 import { NearMe } from "./NearMe";
@@ -35,21 +40,25 @@ const flood: Flood = {
 };
 type Ok = Extract<NearMeResult, { kind: "ok" }>;
 const render = (
-  near: Partial<Ok>,
-  floodTexts: { problem: string | null; none: string | null } | undefined,
+  near: Partial<Ok> | null,
+  floodTexts: React.ComponentProps<typeof NearMe>["floodTexts"],
 ) =>
   renderToStaticMarkup(
     <MantineProvider>
       <NearMe
-        result={{
-          kind: "ok",
-          at: station,
-          stations: [{ station, km: 1 }],
-          floods: [],
-          unplaced: 0,
-          ...near,
-        }}
+        result={
+          near && {
+            kind: "ok",
+            at: station,
+            stations: [{ station, km: 1 }],
+            floods: [],
+            unplaced: 0,
+            ...near,
+          }
+        }
         onPosition={() => {}}
+        onClose={() => {}}
+        above={<i>ACIMA</i>}
         valueOf={() => "0 mm"}
         selected={undefined}
         onSelect={() => {}}
@@ -66,7 +75,7 @@ describe("NearMe", () => {
   it("says what the floods cover, also to screen readers", () => {
     const html = render(
       { floods: [{ flood, km: 12 }] },
-      { problem: null, none: null },
+      { problem: null, spoken: null, none: null },
     );
     expect(html).toContain("a 12,0 km");
     expect(count(html)).toBe(2);
@@ -77,7 +86,7 @@ describe("NearMe", () => {
 
   it("says so too when no flood is listed", () => {
     const none = "Nenhum alagamento registrado pelo CGE hoje.";
-    const html = render({}, { problem: null, none });
+    const html = render({}, { problem: null, spoken: null, none });
     // Shown, and in the summary for screen readers.
     expect(html.split(none).length - 1).toBe(2);
     expect(count(html)).toBe(2);
@@ -86,10 +95,78 @@ describe("NearMe", () => {
 
   it("claims nothing about floods while CGE can't be read", () => {
     const problem = "Não foi possível consultar o CGE agora.";
-    const html = render({}, { problem, none: null });
+    const html = render({}, { problem, spoken: problem, none: null });
     expect(html).toContain(problem);
     expect(html).not.toContain("Nenhum alagamento");
     expect(count(html)).toBe(2);
+  });
+
+  it("keeps the changing age out of what a screen reader repeats", () => {
+    const status = { lastSuccessAt: "2026-12-22T20:20:00.000Z", failing: true };
+    const at = Date.parse("2026-12-22T21:00:00Z");
+    const html = render(
+      { floods: [{ flood, km: 12 }] },
+      {
+        problem: floodsProblem(status, at),
+        spoken: floodsProblemSpoken(status, at),
+        none: null,
+      },
+    );
+    const live = html.slice(
+      html.indexOf('aria-live="polite"'),
+      html.indexOf("<h2"),
+    );
+    expect(live).toContain("Alagamentos desatualizados.");
+    expect(live).not.toContain("há ");
+    expect(html).toContain("última consulta há 40 min");
+  });
+
+  it("shows the 2 nearest of each and folds the rest", () => {
+    const floods = ["A", "B", "C", "D"].map((id, i) => ({
+      flood: { ...flood, id, street: `R ${id}` },
+      km: i + 1,
+    }));
+    const stations = ["1", "2", "3"].map((id, i) => ({
+      station: { ...station, id, name: `Posto ${id}` },
+      km: i + 1,
+    }));
+    const problem = "Alagamentos desatualizados: última consulta há 40 min.";
+    const html = render(
+      { floods, stations, unplaced: 2 },
+      { problem, spoken: "Alagamentos desatualizados.", none: null },
+    );
+    // Without the folds: what is in view before anything is opened.
+    const open = html.replace(/<details.*?<\/details>/g, "");
+    for (const text of ["R A<", "R B<", "Posto 1<", "Posto 2<"])
+      expect(open).toContain(text);
+    for (const text of ["R C<", "R D<", "Posto 3<"]) {
+      expect(open).not.toContain(text);
+      expect(html).toContain(text);
+    }
+    expect(html).toContain("Mais 2 alagamentos próximos<");
+    expect(html).toContain("Mais 1 estação próxima<");
+    expect(open.split(COVERAGE)).toHaveLength(3);
+    expect(open).toContain(problem);
+    expect(open).toContain("2 alagamentos sem local no mapa");
+  });
+
+  it("can be closed, and keeps what was chosen above the results", () => {
+    const texts = { problem: null, spoken: null, none: null };
+    const html = render({}, texts);
+    expect(html).toContain('aria-label="Fechar os resultados de Perto de mim"');
+    expect(html.indexOf("Perto de mim")).toBeLessThan(html.indexOf("ACIMA"));
+    expect(html.indexOf("ACIMA")).toBeLessThan(html.indexOf("<h2"));
+    const unused = render(null, texts);
+    expect(unused).not.toContain("Fechar");
+    expect(unused).toContain("ACIMA");
+  });
+
+  it("takes only its button's space until it is used", () => {
+    const html = render(null, { problem: null, spoken: null, none: null });
+    expect(html).toContain("Perto de mim");
+    expect(html).not.toContain("<h2");
+    expect(html).not.toContain("<ul");
+    expect(html).toContain('<div aria-live="polite"></div>');
   });
 
   it("leaves floods out for a response from before them", () => {

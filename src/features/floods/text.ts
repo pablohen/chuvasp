@@ -57,6 +57,20 @@ export const activeText = (count: number) =>
 export const noEndText = (count: number) =>
   `${count} ${many(count)} sem horário de fim`;
 
+export const endedText = (count: number) =>
+  `${count} ${many(count)} ${count === 1 ? "encerrado" : "encerrados"} hoje`;
+
+/** For the folded part of the nearest ones. */
+export const nearText = (count: number) =>
+  `${count} ${many(count)} ${count === 1 ? "próximo" : "próximos"}`;
+
+export const AREAS_NOTE =
+  "Estimativa da Prefeitura para uma chuva que ocorre, em média, uma vez a cada 100 anos. Não mostra onde está alagado agora, e fora dela também pode alagar.";
+/** While the source doesn't cover the whole city. */
+export const AREAS_LIMIT = "Só nas bacias já estudadas pela Prefeitura.";
+export const AREAS_FAILED =
+  "Parte das áreas estimadas não carregou: o mapa está incompleto.";
+
 /** Why the list can't be trusted right now, if so. */
 export function floodsProblem(
   { failing, lastSuccessAt }: SourceStatus,
@@ -66,6 +80,17 @@ export function floodsProblem(
   return failing || isStale(lastSuccessAt, nowMs)
     ? `Alagamentos desatualizados: última consulta ${formatAgo(lastSuccessAt, nowMs)}.`
     : null;
+}
+
+/** The same without the age, which would be read aloud again every minute. */
+export function floodsProblemSpoken(
+  status: SourceStatus,
+  nowMs: number,
+): string | null {
+  const problem = floodsProblem(status, nowMs);
+  return problem && status.lastSuccessAt
+    ? "Alagamentos desatualizados."
+    : problem;
 }
 
 /**

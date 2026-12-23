@@ -6,7 +6,9 @@
 import { mkdir, rename } from "node:fs/promises";
 import { crc32, deflateSync, inflateSync } from "node:zlib";
 import {
+  AREA_COLOR,
   FLOOD_AREAS,
+  OVERVIEW_SCALE,
   TILE_HEIGHT,
   TILE_WIDTH,
   toPixel,
@@ -22,8 +24,6 @@ const SHAPES = 646_740;
 const PAGE = 30_000;
 const CACHE = ".cache/flood-areas";
 const WAITS_S = [30, 60, 120];
-// A blue-grey that shows on the light and the dark map. The layer may recolour.
-const COLOUR = [0x6b, 0x7f, 0x99];
 
 type Point = [number, number];
 type Page = {
@@ -105,6 +105,22 @@ export function paint(
   }
 }
 
+/** One pixel per block of `by`, painted if any in it is: rivers stay whole. */
+export function shrink(
+  pixels: Uint8Array,
+  width: number,
+  height: number,
+  by: number,
+) {
+  const across = width / by;
+  const small = new Uint8Array(across * (height / by));
+  for (let y = 0; y < height; y++)
+    for (let x = 0; x < width; x++)
+      if (pixels[y * width + x])
+        small[Math.floor(y / by) * across + Math.floor(x / by)] = 1;
+  return small;
+}
+
 function chunk(type: string, data: Buffer) {
   const out = Buffer.alloc(data.length + 12);
   out.writeUInt32BE(data.length, 0);
@@ -131,7 +147,7 @@ export function encodePng(pixels: Uint8Array, width: number, height: number) {
   return Buffer.concat([
     Buffer.from("\x89PNG\r\n\x1a\n", "latin1"),
     chunk("IHDR", header),
-    chunk("PLTE", Buffer.from([0, 0, 0, ...COLOUR])),
+    chunk("PLTE", Buffer.from([0, 0, 0, ...AREA_COLOR])),
     chunk("tRNS", Buffer.from([0])),
     chunk("IDAT", deflateSync(rows, { level: 9 })),
     chunk("IEND", Buffer.alloc(0)),
@@ -241,17 +257,26 @@ async function main() {
   if (outside) throw new Error(`${outside} points fall outside the images`);
 
   let bytes = 0;
-  for (const { url, coordinates } of FLOOD_AREAS) {
+  for (const { url, overviewUrl, coordinates } of FLOOD_AREAS) {
     const [left, top] = toPixel(...coordinates[0]).map(Math.round) as Point;
     const tile = new Uint8Array(TILE_WIDTH * TILE_HEIGHT);
     for (let y = 0; y < TILE_HEIGHT; y++) {
       const from = (top + y) * width + left;
       tile.set(pixels.subarray(from, from + TILE_WIDTH), y * TILE_WIDTH);
     }
-    const png = encodePng(tile, TILE_WIDTH, TILE_HEIGHT);
-    await Bun.write(`public${url}`, png);
-    bytes += png.length;
-    console.log(`public${url}: ${png.length} bytes`);
+    const overview = encodePng(
+      shrink(tile, TILE_WIDTH, TILE_HEIGHT, OVERVIEW_SCALE),
+      TILE_WIDTH / OVERVIEW_SCALE,
+      TILE_HEIGHT / OVERVIEW_SCALE,
+    );
+    for (const [path, png] of [
+      [url, encodePng(tile, TILE_WIDTH, TILE_HEIGHT)],
+      [overviewUrl, overview],
+    ] as const) {
+      await Bun.write(`public${path}`, png);
+      bytes += png.length;
+      console.log(`public${path}: ${png.length} bytes`);
+    }
   }
   console.log(`total: ${bytes} bytes, ${basins.size} basins`);
   for (const [name, count] of [...basins].sort())

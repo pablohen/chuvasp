@@ -6,6 +6,7 @@ import type { FloodIcon } from "../icons";
 import {
   activeText,
   COVERAGE,
+  endedText,
   floodsProblem,
   LINE_MEANING,
   noEndText,
@@ -163,16 +164,8 @@ export function FloodList({
       {rest(active, activeText)}
       {rows(unknown.slice(0, FOLD_OVER), "Alagamentos sem horário de fim")}
       {rest(unknown, noEndText)}
-      {ended.length > FOLD_OVER ? (
-        <Fold
-          summary={`Encerrados hoje (${ended.length})`}
-          holds={ended.find((f) => f.id === selected)?.id}
-        >
-          {rows(ended, "Alagamentos encerrados hoje")}
-        </Fold>
-      ) : (
-        rows(ended, "Alagamentos encerrados hoje")
-      )}
+      {rows(ended.slice(0, FOLD_OVER), "Alagamentos encerrados hoje")}
+      {rest(ended, endedText)}
     </Stack>
   );
 }

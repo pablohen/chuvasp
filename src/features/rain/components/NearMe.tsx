@@ -1,13 +1,26 @@
-import { Button, Stack, Text, Title, VisuallyHidden } from "@mantine/core";
-import { CrosshairIcon } from "@phosphor-icons/react";
-import { useState } from "react";
+import {
+  Button,
+  Group,
+  Stack,
+  Text,
+  Title,
+  VisuallyHidden,
+} from "@mantine/core";
+import { CrosshairIcon, XIcon } from "@phosphor-icons/react";
+import { type ReactNode, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { FloodRow } from "~/features/floods/components/FloodRow";
-import { COVERAGE, unplacedText } from "~/features/floods/text";
+import { Fold } from "~/features/floods/components/Fold";
+import { COVERAGE, nearText, unplacedText } from "~/features/floods/text";
 import type { NearMeResult, Position } from "../near-me";
 import type { Station } from "../schemas";
 import { shortName } from "../view";
 import { StationList } from "./StationList";
 
+/** How many of each show before the fold: the panel is small on phones. */
+const SHOWN = 2;
+const stationsText = (count: number) =>
+  `Mais ${count} ${count === 1 ? "estação próxima" : "estações próximas"}`;
 const KM = new Intl.NumberFormat("pt-BR", {
   minimumFractionDigits: 1,
   maximumFractionDigits: 1,
@@ -17,6 +30,8 @@ const KM = new Intl.NumberFormat("pt-BR", {
 export function NearMe({
   result,
   onPosition,
+  onClose,
+  above,
   valueOf,
   selected,
   onSelect,
@@ -27,20 +42,35 @@ export function NearMe({
 }: {
   result: NearMeResult | null;
   onPosition: (position: Position) => void;
+  /** Forgets the position. */
+  onClose: () => void;
+  /** What stays between the button and the results. */
+  above?: ReactNode;
   valueOf: (station: Station) => string;
   selected: string | undefined;
   onSelect: (id: string) => void;
   nowMs: number;
-  /** From `floodsProblem` and `noFloodsText`; undefined without floods. */
-  floodTexts: { problem: string | null; none: string | null } | undefined;
+  /**
+   * From `floodsProblem`, `floodsProblemSpoken` and `noFloodsText`; undefined
+   * without floods.
+   */
+  floodTexts:
+    | { problem: string | null; spoken: string | null; none: string | null }
+    | undefined;
   selectedFlood: string | undefined;
   onSelectFlood: (id: string | undefined) => void;
 }) {
   const [locating, setLocating] = useState(false);
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  /** The request whose answer still counts. */
+  const request = useRef(0);
   const locate = () => {
+    const id = ++request.current;
     if (!navigator.geolocation) return onPosition({ errorCode: 2 });
     setLocating(true);
     const done = (position: Position) => {
+      // Closed meanwhile: a late answer must not open the results again.
+      if (id !== request.current) return;
       setLocating(false);
       onPosition(position);
     };
@@ -50,29 +80,85 @@ export function NearMe({
       { timeout: 10_000, maximumAge: 60_000 },
     );
   };
+  const close = () => {
+    request.current++;
+    // A locating button is disabled, and can't take the focus.
+    flushSync(() => {
+      setLocating(false);
+      onClose();
+    });
+    buttonRef.current?.focus();
+  };
   const near = result?.kind === "ok" ? result : undefined;
   const closest = near?.stations[0];
   const floods = near?.floods ?? [];
   const closestFlood = floods[0];
-  const floodNote =
-    floodTexts?.problem ?? (floods.length === 0 && floodTexts?.none);
+  const none = floods.length === 0 && floodTexts?.none;
+  const floodNote = floodTexts?.problem ?? none;
+  const spokenNote = floodTexts?.spoken ?? none;
   // Somewhere along a street: this is the least it can be.
   const floodDistance = ({ flood, km }: (typeof floods)[number]) =>
     `a ${KM.format(km)} km${flood.place.precision === "street" ? " ou mais" : ""}`;
+  const moreFloods = floods.slice(SHOWN);
+  const moreFloodsText = `Mais ${nearText(moreFloods.length)}`;
+  const moreStations = near?.stations.slice(SHOWN) ?? [];
+  const floodRows = (list: typeof floods, label: string) =>
+    list.length > 0 && (
+      <Stack component="ul" gap={0} m={0} p={0} aria-label={label}>
+        {list.map((row) => (
+          <li key={row.flood.id} style={{ listStyle: "none" }}>
+            <FloodRow
+              flood={row.flood}
+              nowMs={nowMs}
+              selected={row.flood.id === selectedFlood}
+              onSelect={onSelectFlood}
+              distance={floodDistance(row)}
+            />
+          </li>
+        ))}
+      </Stack>
+    );
+  const stationRows = (list: typeof moreStations, label: string) => (
+    <StationList
+      label={label}
+      rows={list.map(({ station, km }) => ({
+        station,
+        value: valueOf(station),
+        detail: `a ${KM.format(km)} km`,
+      }))}
+      selected={selected}
+      onSelect={onSelect}
+    />
+  );
   return (
     <Stack gap={6}>
-      <Button
-        variant="light"
-        size="xs"
-        leftSection={<CrosshairIcon size={16} aria-hidden />}
-        onClick={locate}
-        loading={locating}
-      >
-        Perto de mim
-      </Button>
+      <Group gap="xs" wrap="nowrap">
+        <Button
+          ref={buttonRef}
+          flex={1}
+          variant="light"
+          size="xs"
+          leftSection={<CrosshairIcon size={16} aria-hidden />}
+          onClick={locate}
+          loading={locating}
+        >
+          Perto de mim
+        </Button>
+        {result && (
+          <Button
+            variant="default"
+            size="xs"
+            leftSection={<XIcon size={14} aria-hidden />}
+            onClick={close}
+            aria-label="Fechar os resultados de Perto de mim"
+          >
+            Fechar
+          </Button>
+        )}
+      </Group>
       <div aria-live="polite">
         {result?.kind === "message" && <Text size="sm">{result.text}</Text>}
-        {/* Only the summary: the list changes with every refresh. */}
+        {/* Only the summary, without ages: a change is read aloud again. */}
         {closest && (
           <VisuallyHidden>
             Estação mais próxima:{" "}
@@ -80,11 +166,12 @@ export function NearMe({
             {KM.format(closest.km)} km.
             {closestFlood &&
               ` Alagamento mais próximo: ${closestFlood.flood.street}, ${floodDistance(closestFlood)}.`}
-            {floodNote && ` ${floodNote}`}
+            {spokenNote && ` ${spokenNote}`}
             {floodTexts && ` Alagamentos: ${COVERAGE}`}
           </VisuallyHidden>
         )}
       </div>
+      {above}
       {near && floodTexts && (
         <Stack gap={4}>
           <Title order={2} size="h6">
@@ -98,26 +185,16 @@ export function NearMe({
               {floodNote}
             </Text>
           )}
-          {floods.length > 0 && (
-            <Stack
-              component="ul"
-              gap={0}
-              m={0}
-              p={0}
-              aria-label="Alagamentos mais próximos"
+          {floodRows(floods.slice(0, SHOWN), "Alagamentos mais próximos")}
+          {moreFloods.length > 0 && (
+            <Fold
+              summary={moreFloodsText}
+              holds={
+                moreFloods.find((f) => f.flood.id === selectedFlood)?.flood.id
+              }
             >
-              {floods.map((row) => (
-                <li key={row.flood.id} style={{ listStyle: "none" }}>
-                  <FloodRow
-                    flood={row.flood}
-                    nowMs={nowMs}
-                    selected={row.flood.id === selectedFlood}
-                    onSelect={onSelectFlood}
-                    distance={floodDistance(row)}
-                  />
-                </li>
-              ))}
-            </Stack>
+              {floodRows(moreFloods, moreFloodsText)}
+            </Fold>
           )}
           {(floods.length > 0 || near.unplaced > 0) && (
             <Text size="xs" c="dimmed">
@@ -130,17 +207,17 @@ export function NearMe({
           </Title>
         </Stack>
       )}
-      {near && (
-        <StationList
-          label="Estações mais próximas"
-          rows={near.stations.map(({ station, km }) => ({
-            station,
-            value: valueOf(station),
-            detail: `a ${KM.format(km)} km`,
-          }))}
-          selected={selected}
-          onSelect={onSelect}
-        />
+      {near &&
+        stationRows(near.stations.slice(0, SHOWN), "Estações mais próximas")}
+      {moreStations.length > 0 && (
+        <Fold
+          summary={stationsText(moreStations.length)}
+          holds={
+            moreStations.find((s) => s.station.id === selected)?.station.id
+          }
+        >
+          {stationRows(moreStations, stationsText(moreStations.length))}
+        </Fold>
       )}
     </Stack>
   );

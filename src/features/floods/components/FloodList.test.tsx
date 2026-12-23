@@ -85,13 +85,16 @@ describe("FloodList", () => {
     expect(html.indexOf("R AGORA")).toBeLessThan(html.indexOf("R FIM"));
   });
 
-  it("folds more than 5 ended floods", () => {
+  it("keeps the 5 latest ended floods in view and folds the rest", () => {
     const some = ["A", "B", "C", "D", "E"].map(ended);
     expect(render({ items: some })).not.toContain("<details");
     const html = render({ items: [...some, ended("F"), flood("AGORA")] });
-    expect(html).toContain("Encerrados hoje (6)");
+    const fold = html.indexOf("<details");
+    expect(html).toContain("Mais 1 alagamento encerrado hoje<");
     expect(html).not.toMatch(/<details[^>]* open/);
-    expect(html.indexOf("R AGORA")).toBeLessThan(html.indexOf("<details"));
+    for (const id of ["AGORA", "A<", "E<"])
+      expect(html.indexOf(`R ${id}`)).toBeLessThan(fold);
+    expect(html.indexOf("R F<")).toBeGreaterThan(fold);
   });
 
   it("unfolds them when one is chosen", () => {

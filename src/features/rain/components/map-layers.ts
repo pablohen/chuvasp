@@ -4,9 +4,12 @@ import type {
   ExpressionSpecification,
   FilterSpecification,
   GeoJSONSource,
+  ImageSourceSpecification,
   LineLayerSpecification,
   Map as MapLibreMap,
+  RasterLayerSpecification,
 } from "maplibre-gl";
+import { AREA_OPACITY, PAINTED_AREAS } from "~/features/floods/areas";
 import type { toFloodFeatures } from "~/features/floods/components/floods";
 import {
   drawFloodCross,
@@ -352,6 +355,115 @@ export function addFloodLayers(
 
 export function setFloodData(map: MapLibreMap, data: FloodFeatures) {
   map.getSource<GeoJSONSource>(FLOODS)?.setData(data);
+}
+
+/** From here on the overview would look blocky. */
+const DETAIL_ZOOM = 12;
+const AREA_PREFIX = "flood-area";
+/** The source, and the layer, of one of the images. */
+export const areaSource = (name: string, detail: boolean) =>
+  `${AREA_PREFIX}-${name}-${detail ? "detail" : "overview"}`;
+export const isAreaSource = (id: string | undefined) =>
+  id?.startsWith(AREA_PREFIX) ?? false;
+
+/** What `syncFloodAreas` needs of a map. */
+export type AreaMap = {
+  getZoom(): number;
+  getBounds(): Record<
+    "getWest" | "getEast" | "getSouth" | "getNorth",
+    () => number
+  >;
+  getStyle(): { layers: { id: string; type: string; layout?: object }[] };
+  getLayer(id: string): unknown;
+  getSource(id: string): unknown;
+  addSource(id: string, source: ImageSourceSpecification): unknown;
+  removeSource(id: string): unknown;
+  addLayer(layer: RasterLayerSpecification, before: string): unknown;
+  removeLayer(id: string): unknown;
+  setLayoutProperty(
+    id: string,
+    name: "visibility",
+    value: "visible" | "none",
+  ): unknown;
+};
+
+/**
+ * Under every layer of ours and the basemap's names, over its streets. The
+ * dark style has a water name below the buildings, hence the last fill.
+ */
+function belowNames(map: AreaMap): string {
+  const ours = `${WARNING}-fill`;
+  const { layers } = map.getStyle();
+  const basemap = layers.slice(
+    0,
+    layers.findIndex(({ id }) => id === ours),
+  );
+  const lastFill = basemap.findLastIndex(({ type }) => type.startsWith("fill"));
+  const name = basemap.find(
+    ({ type, layout }, i) =>
+      i > lastFill && type === "symbol" && layout && "text-field" in layout,
+  );
+  return name?.id ?? ours;
+}
+
+/**
+ * Loads the images of the estimated flood areas that this view needs, and
+ * drops the others: a large one takes 35 MB of memory. An overview stays
+ * until its large image is in `drawn`. Does nothing before `addLayers`.
+ */
+export function syncFloodAreas(
+  map: AreaMap,
+  scheme: Scheme,
+  on: boolean,
+  drawn: ReadonlySet<string>,
+) {
+  if (!map.getLayer(`${WARNING}-fill`)) return;
+  const view = map.getBounds();
+  const close = map.getZoom() >= DETAIL_ZOOM;
+  for (const area of PAINTED_AREAS) {
+    const [[west, north], , [east, south]] = area.coordinates;
+    const inView =
+      west < view.getEast() &&
+      east > view.getWest() &&
+      south < view.getNorth() &&
+      north > view.getSouth();
+    const overview = areaSource(area.name, false);
+    const detail = areaSource(area.name, true);
+    for (const [id, url, wanted] of [
+      [overview, area.overviewUrl, on],
+      [detail, area.url, on && close && inView],
+    ] as const) {
+      const there = Boolean(map.getSource(id));
+      if (wanted && !there) {
+        map.addSource(id, {
+          type: "image",
+          url,
+          coordinates: area.coordinates,
+        });
+        map.addLayer(
+          {
+            id,
+            type: "raster",
+            source: id,
+            paint: {
+              "raster-opacity": AREA_OPACITY[scheme],
+              "raster-fade-duration": 0,
+            },
+          },
+          belowNames(map),
+        );
+      } else if (!wanted && there) {
+        map.removeLayer(id);
+        map.removeSource(id);
+      }
+    }
+    if (on)
+      map.setLayoutProperty(
+        overview,
+        "visibility",
+        map.getSource(detail) && drawn.has(detail) ? "none" : "visible",
+      );
+  }
 }
 
 type Pixel = { x: number; y: number };

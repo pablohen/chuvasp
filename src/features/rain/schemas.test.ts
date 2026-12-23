@@ -219,6 +219,12 @@ describe("RainSearchSchema", () => {
     expect(RainSearchSchema.parse({ flood: 7 }).flood).toBeUndefined();
   });
 
+  it("shows the estimated flood areas only when the link asks", () => {
+    expect(RainSearchSchema.parse({ areas: true }).areas).toBe(true);
+    for (const areas of [undefined, false, "true", 1])
+      expect(RainSearchSchema.parse({ areas }).areas).toBeUndefined();
+  });
+
   it("ignores invalid values", () => {
     const search = RainSearchSchema.parse({ levels: "banana", warning: 7 });
     expect(search.levels).toBeUndefined();

@@ -52,3 +52,28 @@ export function sourceProblems(
       : message;
   });
 }
+
+/**
+ * What leads to the warnings from further up the panel. Null only when none is
+ * in force and both sources were read recently.
+ */
+export function warningsLine(
+  warnings: NonNullable<NowResponse["warnings"]>,
+  nowMs: number,
+): string | null {
+  const count = warnings.items.filter(
+    (w) => warningPhase(w, nowMs) === "active",
+  ).length;
+  const unread = sourceProblems(warnings, nowMs).length > 0;
+  if (count === 0)
+    return unread
+      ? "Não foi possível consultar todos os avisos oficiais."
+      : null;
+  const inForce =
+    count === 1
+      ? "1 aviso oficial em vigor."
+      : `${count} avisos oficiais em vigor.`;
+  return unread
+    ? `${inForce} Pode haver outros: não foi possível consultar todos.`
+    : inForce;
+}

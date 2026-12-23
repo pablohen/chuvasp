@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import { METRO_CITIES } from "~/features/rain/metro";
-import type { Warning } from "~/features/rain/schemas";
-import { areaText, sourceProblems, timesText } from "./text";
+import type { SourceStatus, Warning } from "~/features/rain/schemas";
+import { areaText, sourceProblems, timesText, warningsLine } from "./text";
 
 const NOW = Date.parse("2026-12-23T21:00:00Z");
 const inmet: Warning = {
@@ -72,5 +72,50 @@ describe("sourceProblems", () => {
     expect(sourceProblems({ inmet: old, cemaden: ok }, NOW)).toEqual([
       "Não foi possível consultar o INMET agora. Última consulta: há 2 h.",
     ]);
+  });
+});
+
+describe("warningsLine", () => {
+  const at = "2026-12-22T21:00:00.000Z";
+  const nowMs = Date.parse(at);
+  const ok = { lastSuccessAt: at, failing: false };
+  const warning = (id: string, rest: Partial<Warning> = {}): Warning => ({
+    id,
+    source: "inmet",
+    event: "Tempestade",
+    severity: 2,
+    severityLabel: "Perigo",
+    cities: ["3550308"],
+    startsAt: null,
+    endsAt: null,
+    firstSeenAt: at,
+    risks: [],
+    ...rest,
+  });
+  const line = (items: Warning[], inmet: SourceStatus = ok) =>
+    warningsLine({ inmet, cemaden: ok, items }, nowMs);
+
+  it("counts the warnings in force only", () => {
+    const later = "2026-12-23T03:00:00.000Z";
+    expect(line([warning("a")])).toBe("1 aviso oficial em vigor.");
+    expect(line([warning("a"), warning("b")])).toBe(
+      "2 avisos oficiais em vigor.",
+    );
+    expect(line([warning("a", { startsAt: later })])).toBeNull();
+    expect(line([warning("a", { endsAt: at })])).toBeNull();
+  });
+
+  it("never passes an unread source for no warnings", () => {
+    for (const inmet of [
+      { ...ok, failing: true },
+      { lastSuccessAt: null, failing: false },
+    ]) {
+      expect(line([], inmet)).toBe(
+        "Não foi possível consultar todos os avisos oficiais.",
+      );
+      expect(line([warning("a")], inmet)).toBe(
+        "1 aviso oficial em vigor. Pode haver outros: não foi possível consultar todos.",
+      );
+    }
   });
 });

@@ -24,11 +24,13 @@ import type { RainWindow } from "../windows";
 import {
   addLayers,
   FLOOD_TAP_LAYERS,
+  isAreaSource,
   LAYER,
   LEVELS,
   pickHit,
   setFloodData,
   SOURCE,
+  syncFloodAreas,
   toArea,
   toFeatures,
   toLevelFeatures,
@@ -132,6 +134,9 @@ function popupContent(s: Station | LevelStation): HTMLElement {
   return root;
 }
 
+/** MapLibre adds the source to its events, but not to the error's type. */
+const sourceOf = (event: object) => (event as { sourceId?: string }).sourceId;
+
 type MapProps = {
   stations: Station[];
   window: RainWindow;
@@ -144,6 +149,11 @@ type MapProps = {
   nowMs: number;
   /** The warning whose area is drawn. */
   warning: Warning | undefined;
+  /** Whether to show the estimated flood areas. */
+  areas: boolean;
+  /** A new number loads their images again. */
+  areasAttempt: number;
+  onAreasFailed: (failed: boolean) => void;
   /** An area to show; `nonce` changes on every request. */
   focus: {
     bounds: [number, number, number, number];
@@ -166,6 +176,9 @@ export default function RainMap({
   onSelectFlood,
   nowMs,
   warning,
+  areas,
+  areasAttempt,
+  onAreasFailed,
   focus,
   visitor,
 }: MapProps) {
@@ -216,7 +229,7 @@ export default function RainMap({
       attributionControl: {
         compact: true,
         customAttribution:
-          'Chuva e rios: <a href="https://cth.daee.sp.gov.br/sibh/" target="_blank" rel="noreferrer">SIBH / SP Águas</a> | Alagamentos: <a href="https://www.cgesp.org/" target="_blank" rel="noreferrer">CGE</a>, em ruas do <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap</a>',
+          'Chuva e rios: <a href="https://cth.daee.sp.gov.br/sibh/" target="_blank" rel="noreferrer">SIBH / SP Águas</a> | Alagamentos: <a href="https://www.cgesp.org/" target="_blank" rel="noreferrer">CGE</a>, em ruas do <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap</a> | Áreas estimadas: <a href="https://geosampa.prefeitura.sp.gov.br/" target="_blank" rel="noreferrer">GeoSampa</a>',
       },
       locale: {
         "NavigationControl.ZoomIn": "Aproximar",
@@ -232,9 +245,9 @@ export default function RainMap({
     map.on("load", () => {
       cancelAutoHide = autoHideAttribution(map.getContainer());
     });
-    map.on("error", () => {
+    map.on("error", (e) => {
       // Once a style is in, errors are single tiles: nothing to replace.
-      if (styled.current) return;
+      if (styled.current || isAreaSource(sourceOf(e))) return;
       styled.current = true;
       setPlain(true);
       map.setStyle(plainStyle(styleScheme.current));
@@ -292,6 +305,48 @@ export default function RainMap({
     setPlain(false);
     map.setStyle(STYLE_URL[scheme], { diff: false });
   }, [ready, scheme]);
+
+  // The images depend on the view, and a new style starts without them.
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!ready || !map || !areas) return;
+    const drawn = new Set<string>();
+    const failed = new Set<string>();
+    const sync = () => {
+      syncFloodAreas(map, styleScheme.current, true, drawn);
+      for (const ids of [drawn, failed])
+        for (const id of ids) if (!map.getSource(id)) ids.delete(id);
+      onAreasFailed(failed.size > 0);
+    };
+    const subscriptions = [
+      map.on("moveend", sync),
+      map.on("style.load", () => {
+        drawn.clear();
+        failed.clear();
+        sync();
+      }),
+      map.on("sourcedata", ({ sourceId, sourceDataType }) => {
+        if (sourceDataType !== "idle" || !isAreaSource(sourceId)) return;
+        drawn.add(sourceId);
+        // This runs while MapLibre draws; change layers after that.
+        map.once("render", sync);
+      }),
+      map.on("error", (e) => {
+        const id = sourceOf(e);
+        if (!id || !isAreaSource(id)) return;
+        failed.add(id);
+        onAreasFailed(true);
+      }),
+    ];
+    sync();
+    return () => {
+      for (const subscription of subscriptions) subscription.unsubscribe();
+      onAreasFailed(false);
+      // Unmounting removes the map first, images and all.
+      if (mapRef.current === map)
+        syncFloodAreas(map, styleScheme.current, false, drawn);
+    };
+  }, [ready, areas, areasAttempt, onAreasFailed]);
 
   useEffect(() => {
     const map = mapRef.current;

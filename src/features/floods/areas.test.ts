@@ -1,8 +1,15 @@
 import { describe, expect, it } from "bun:test";
 import { inflateSync } from "node:zlib";
 import { MercatorCoordinate } from "maplibre-gl";
-import { encodePng, paint } from "../../../scripts/build-flood-areas";
-import { FLOOD_AREAS, TILE_HEIGHT, TILE_WIDTH, toPixel } from "./areas";
+import { encodePng, paint, shrink } from "../../../scripts/build-flood-areas";
+import {
+  FLOOD_AREAS,
+  OVERVIEW_SCALE,
+  PAINTED_AREAS,
+  TILE_HEIGHT,
+  TILE_WIDTH,
+  toPixel,
+} from "./areas";
 
 /** The pixels of a one-bit palette PNG as this build writes it. */
 function decode(png: Buffer) {
@@ -71,6 +78,14 @@ describe("paint", () => {
   });
 });
 
+describe("shrink", () => {
+  it("keeps a block with any painted pixel, however few", () => {
+    const pixels = new Uint8Array(8 * 4);
+    pixels[3 * 8 + 5] = 1;
+    expect([...shrink(pixels, 8, 4, 4)]).toEqual([0, 1]);
+  });
+});
+
 describe("FLOOD_AREAS", () => {
   const [nw, ne, sw, se] = FLOOD_AREAS.map((a) => a.coordinates);
 
@@ -100,13 +115,31 @@ describe("FLOOD_AREAS", () => {
 
   it("ships small images of the size the corners assume", async () => {
     let bytes = 0;
-    for (const { url } of FLOOD_AREAS) {
-      const file = Bun.file(`public${url}`);
-      const png = decode(Buffer.from(await file.arrayBuffer()));
-      expect([png.width, png.height]).toEqual([TILE_WIDTH, TILE_HEIGHT]);
-      bytes += file.size;
-    }
+    for (const { url, overviewUrl } of FLOOD_AREAS)
+      for (const [path, scale] of [
+        [url, 1],
+        [overviewUrl, OVERVIEW_SCALE],
+      ] as const) {
+        const file = Bun.file(`public${path}`);
+        const png = decode(Buffer.from(await file.arrayBuffer()));
+        expect([png.width, png.height]).toEqual([
+          TILE_WIDTH / scale,
+          TILE_HEIGHT / scale,
+        ]);
+        bytes += file.size;
+      }
     expect(bytes).toBeLessThanOrEqual(1.5 * 1024 * 1024);
+  });
+
+  it("leaves out only images without any area", async () => {
+    for (const area of FLOOD_AREAS) {
+      const file = Bun.file(`public${area.overviewUrl}`);
+      const png = decode(Buffer.from(await file.arrayBuffer()));
+      let painted = false;
+      for (let y = 0; y < png.height; y++)
+        for (let x = 0; x < png.width; x++) painted ||= png.at(x, y) === 1;
+      expect(PAINTED_AREAS.includes(area)).toBe(painted);
+    }
   });
 });
 
