@@ -35,7 +35,7 @@ Before calling a change done, run the format check (`bun fmt --check`), lint, ty
 - **A run is all or nothing.** If any of SIBH's three windows fails, the previous snapshot stays. A partial one would show working stations as silent.
 - **A strange response is a failure**, never an empty map.
 - Stations that report once a day appear only in the 24-hour window.
-- Totals above 200, 400 and 700 mm (1, 6 and 24 h) are treated as broken gauges, so as missing.
+- Totals above 200, 400 and 700 mm (1, 6 and 24 h) are treated as broken gauges, so as missing. The longer windows stay hidden until the spike has left them.
 - Silent stations stay on the map for 7 days after their last reading.
 - Never say a place or route is safe. The app shows measurements only.
 - The visitor's position is never sent to the server, logged or stored.

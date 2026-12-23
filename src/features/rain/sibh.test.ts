@@ -108,6 +108,12 @@ describe("parseRain", () => {
     expect(one(10, 450, 450)).toMatchObject({ h1: 10, h6: null, h24: null });
   });
 
+  it("does not judge a once-a-day total by the shorter limits", () => {
+    const daily = [{ measurement_gap: 1440, value: 250 }];
+    const [s] = parseRain(raw({ h1: daily, h6: daily, h24: daily }));
+    expect(s).toMatchObject({ h1: null, h6: null, h24: 250 });
+  });
+
   it("throws when any window has no metro stations", () => {
     const full = { h1: [{}], h6: [{}], h24: [{}] };
     for (const window of ["h1", "h6", "h24"])

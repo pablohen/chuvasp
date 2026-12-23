@@ -1,5 +1,5 @@
 import type { Db } from "mongodb";
-import { parseRain, rainUrl } from "./sibh";
+import { parseRain, rainUrl, type StationReading } from "./sibh";
 import type { RainWindow } from "./windows";
 
 /** One collection run. TTL-deleted after 7 days. */
@@ -25,6 +25,8 @@ export type StationDoc = {
   lon: number;
   gap: number;
   lastAt: Date;
+  /** When a run last saw an impossible total; dropped after 24 hours. */
+  brokenAt?: Date;
 };
 
 export type SourceDoc = {
@@ -34,6 +36,7 @@ export type SourceDoc = {
   lastError: string | null;
 };
 
+const HOUR_MS = 3600_000;
 const SLOT_MS = 15 * 60_000;
 const SNAPSHOT_TTL_SECONDS = 7 * 24 * 3600;
 const TIMEOUT_MS = 20_000;
@@ -60,6 +63,30 @@ async function fetchWindow(
 }
 
 /**
+ * An impossible total stays inside the longer windows after the shorter one
+ * has moved on, where it can pass for heavy rain. Hides each window until
+ * the spike has left it.
+ */
+function hideSpikes(
+  stations: StationReading[],
+  brokenBefore: Map<string, Date | undefined>,
+  now: Date,
+): (Omit<StationReading, "spiked"> & { brokenAt?: Date })[] {
+  return stations.map(({ spiked, ...station }) => {
+    const brokenAt = spiked ? now : brokenBefore.get(station.id);
+    if (!brokenAt) return station;
+    const hours = (now.getTime() - brokenAt.getTime()) / HOUR_MS;
+    if (hours > 24) return station;
+    return {
+      ...station,
+      h6: hours > 6 ? station.h6 : null,
+      h24: null,
+      brokenAt,
+    };
+  });
+}
+
+/**
  * Reads SIBH and stores one snapshot. All or nothing: if any window fails,
  * the previous snapshot stays, since a partial one would show stations that
  * did report as silent. Database errors are thrown.
@@ -70,14 +97,14 @@ export async function collectRain(
   fetcher: typeof fetch = fetch,
 ): Promise<{ ok: boolean; stations: number }> {
   const sources = db.collection<SourceDoc>("sources");
-  let stations: ReturnType<typeof parseRain>;
+  let parsed: StationReading[];
   try {
     const [h1, h6, h24] = await Promise.all([
       fetchWindow(1, fetcher),
       fetchWindow(6, fetcher),
       fetchWindow(24, fetcher),
     ]);
-    stations = parseRain({ 1: h1, 6: h6, 24: h24 });
+    parsed = parseRain({ 1: h1, 6: h6, 24: h24 });
   } catch (err) {
     console.error("rain collection failed:", err);
     const message = err instanceof Error ? err.message : String(err);
@@ -92,12 +119,22 @@ export async function collectRain(
     return { ok: false, stations: 0 };
   }
 
+  const stationDocs = db.collection<StationDoc>("stations");
+  const broken = await stationDocs
+    .find({ brokenAt: { $exists: true } })
+    .toArray();
+  const stations = hideSpikes(
+    parsed,
+    new Map(broken.map((s) => [s._id, s.brokenAt])),
+    now,
+  );
+
   const snapshots = db.collection<SnapshotDoc>("snapshots");
   await snapshots.createIndex(
     { at: 1 },
     { expireAfterSeconds: SNAPSHOT_TTL_SECONDS },
   );
-  await db.collection<StationDoc>("stations").bulkWrite(
+  await stationDocs.bulkWrite(
     stations.map(({ id, h1: _h1, h6: _h6, h24: _h24, ...station }) => ({
       replaceOne: { filter: { _id: id }, replacement: station, upsert: true },
     })),
