@@ -88,7 +88,8 @@ describe("parseFloods", () => {
     const entry = heavy.match(ENTRY)![0];
     const html = heavy
       .replace(entry, entry + entry)
-      .replace("5 pts.", "6 pts.");
+      .replace("5 pts.", "6 pts.")
+      .replace("Transitáveis = 30 pts", "Transitáveis = 31 pts");
     const [first, second] = parseFloods(html, DAY);
     expect(second?.id).toBe(`${first?.id}#2`);
   });
@@ -112,6 +113,35 @@ describe("parseFloods", () => {
     expect(changed(ENTRY, "")).toThrow("CGE");
     expect(changed('class="total-pts', 'class="total')).toThrow("CGE");
     expect(changed('class="bairro ', 'class="distrito ')).toThrow("CGE");
+  });
+
+  it("throws when the page isn't for the day asked", () => {
+    const wrong = 'CGE: page for "16/12/2026"';
+    expect(() => parseFloods(heavy, "2026-12-15")).toThrow(wrong);
+    expect(() => parseFloods(dry, "2026-07-14")).toThrow(
+      'CGE: page for "15/07/2026"',
+    );
+    expect(changed('name="dataBusca"', 'name="data"')).toThrow("CGE: page for");
+  });
+
+  it("throws when a whole district is lost", () => {
+    const table = /<table class="tb-pontos-de-alagamentos">.*?<\/table>/s;
+    const short = "CGE: 98 floods, summary says 103";
+    expect(changed(table, "")).toThrow(short);
+    const requoted = heavy
+      .match(table)![0]
+      .replace(/class="([^"]*)"/g, "class='$1'");
+    expect(changed(table, requoted)).toThrow(short);
+  });
+
+  it("throws without the four summary counts", () => {
+    const missing = "CGE: unreadable summary";
+    expect(changed("Transitáveis = 30 pts", "Transitáveis: 30")).toThrow(
+      missing,
+    );
+    const page = dry.replace("Transitáveis = 0 pts", "");
+    expect(page).not.toBe(dry);
+    expect(() => parseFloods(page, "2026-07-15")).toThrow(missing);
   });
 
   it("throws on what it doesn't recognise, never skipping", () => {

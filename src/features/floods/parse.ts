@@ -12,9 +12,11 @@ export type ParsedFlood = {
   passable: boolean;
 };
 
+/** "2026-12-16" as "16/12/2026". */
+const brazilian = (day: string) => day.split("-").reverse().join("/");
+
 export function floodsUrl(day: string): string {
-  const date = day.split("-").reverse().join("/");
-  return `https://www.cgesp.org/v3/alagamentos.jsp?dataBusca=${date}`;
+  return `https://www.cgesp.org/v3/alagamentos.jsp?dataBusca=${brazilian(day)}`;
 }
 
 // In page order: a zone, then each district, its total and its floods.
@@ -25,6 +27,9 @@ const WHERE =
   /col-local">De (?<from>[^<]*?) a (?<to>[^<]*)<br\/>(?<street>[^<]*)<\/li>/;
 const COURSE =
   /">Sentido:(?<direction>[^<]*)<br\/>Referência:(?<reference>[^<]*)<\/li>/;
+// The page's own echo of the day, and its count of each kind of flood.
+const DATE_FIELD = /name="dataBusca" value="([^"]*)"/;
+const SUMMARY = /<h1>(?:In)?[Tt]ransitáveis = (\d+) pts?<\/h1>/g;
 const CLOCK = /^([01]\d|2[0-3]):[0-5]\d$/;
 const ENTITIES: Record<string, string> = {
   amp: "&",
@@ -100,6 +105,8 @@ export function parseFloods(html: string, day: string): ParsedFlood[] {
   // CGE answers a bad date with this and an empty list.
   if (html.includes("A data informada não está em um formato válido"))
     fail("invalid date");
+  const shown = DATE_FIELD.exec(html)?.[1];
+  if (shown !== brazilian(day)) fail(`page for "${shown ?? ""}", not ${day}`);
   const list = html.slice(start, end);
 
   const floods: ParsedFlood[] = [];
@@ -141,6 +148,13 @@ export function parseFloods(html: string, day: string): ParsedFlood[] {
     }
   });
   closeDistrict();
+
+  // A district whose markup PARTS misses has no total to check.
+  const counts = [...html.matchAll(SUMMARY)].map((m) => Number(m[1]));
+  if (counts.length !== 4) fail("unreadable summary");
+  const sum = counts.reduce((a, b) => a + b);
+  if (sum !== floods.length)
+    fail(`${floods.length} floods, summary says ${sum}`);
 
   if (floods.length === 0 && !list.includes("Não há registros"))
     fail("no floods and no dry day text");
