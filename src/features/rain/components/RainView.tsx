@@ -3,9 +3,17 @@ import { useInterval } from "@mantine/hooks";
 import { CloudRainIcon } from "@phosphor-icons/react";
 import { ClientOnly } from "@tanstack/react-router";
 import { lazy, Suspense, useMemo, useState } from "react";
+import { SearchBox } from "~/features/search/components/SearchBox";
+import { warningPhase } from "~/features/warnings/active";
 import { ColorSchemeToggle } from "~/lib/color-scheme-toggle";
 import { type Position, resolveNearMe } from "../near-me";
-import type { RainSearch, Station } from "../schemas";
+import {
+  cityBounds,
+  type SearchItem,
+  searchItems,
+  stationPatch,
+} from "~/features/search/match";
+import type { LevelStation, RainSearch, Station } from "../schemas";
 import { useNow } from "../use-now";
 import { rainOf, visibleStations } from "../view";
 import type { RainWindow } from "../windows";
@@ -22,6 +30,7 @@ const MAP_FALLBACK = (
 );
 const MM = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 1 });
 const NO_STATIONS: Station[] = [];
+const NO_LEVELS: LevelStation[] = [];
 
 type Props = {
   search: RainSearch;
@@ -39,7 +48,40 @@ export function RainView({ search, onSearchChange }: Props) {
   const all = data?.snapshotAt ? data.stations : NO_STATIONS;
   const stations = useMemo(() => visibleStations(all, w), [all, w]);
   // An id that isn't a station (an old or edited link) selects nothing.
-  const selected = all.find((s) => s.id === search.station);
+  const allLevels = data?.levels?.stations ?? NO_LEVELS;
+  const selectedLevel = allLevels.find((s) => s.id === search.station);
+  const selected = all.find((s) => s.id === search.station) ?? selectedLevel;
+  // A link to a level station shows it even with the layer off.
+  const levels = useMemo(
+    () =>
+      search.levels ? allLevels : selectedLevel ? [selectedLevel] : NO_LEVELS,
+    [search.levels, allLevels, selectedLevel],
+  );
+  const warning = data?.warnings?.items.find(
+    (item) =>
+      item.id === search.warning && warningPhase(item, nowMs) !== "ended",
+  );
+  const items = useMemo(() => searchItems(all, allLevels), [all, allLevels]);
+  const [focus, setFocus] = useState<{
+    bounds: [number, number, number, number];
+    nonce: number;
+  } | null>(null);
+  const pick = (item: SearchItem) => {
+    if (item.kind === "city") {
+      const bounds = cityBounds(item.code);
+      if (bounds) setFocus((old) => ({ bounds, nonce: (old?.nonce ?? 0) + 1 }));
+      return;
+    }
+    // Already open, so the URL won't change: go back to it.
+    if (selected && item.id === selected.id) {
+      const { lon, lat } = selected;
+      setFocus((old) => ({
+        bounds: [lon, lat, lon, lat],
+        nonce: (old?.nonce ?? 0) + 1,
+      }));
+    }
+    onSearchChange(stationPatch(item));
+  };
 
   const [position, setPosition] = useState<
     (Position & { nonce: number }) | null
@@ -85,8 +127,11 @@ export function RainView({ search, onSearchChange }: Props) {
                 <RainMap
                   stations={stations}
                   window={w}
+                  levels={levels}
                   selected={selected}
                   onSelect={select}
+                  warning={warning}
+                  focus={focus}
                   visitor={visitor}
                 />
               </Suspense>
@@ -104,8 +149,15 @@ export function RainView({ search, onSearchChange }: Props) {
               onSearchChange({ h: next === 1 ? undefined : next })
             }
             valueOf={valueOf}
-            selected={selected?.id}
+            selected={selected}
             onSelect={select}
+            search={<SearchBox items={items} onPick={pick} />}
+            showLevels={search.levels ?? false}
+            onShowLevels={(on) =>
+              onSearchChange({ levels: on ? true : undefined })
+            }
+            warning={warning?.id}
+            onWarning={(id) => onSearchChange({ warning: id })}
             nearMe={
               <NearMe
                 result={nearMe}

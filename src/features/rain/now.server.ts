@@ -1,21 +1,29 @@
 import type { Db } from "mongodb";
+import type { LevelDoc } from "~/features/levels/collect.server";
+import { loadWarnings } from "~/features/warnings/collect.server";
 import type { SnapshotDoc, SourceDoc, StationDoc } from "./collect.server";
-import type { NowResponse } from "./schemas";
+import type { NowResponse, SourceStatus } from "./schemas";
 
 /** Silent stations stay on the map this long after their last reading. */
 const KEEP_SILENT_MS = 7 * 24 * 3600_000;
 
-/** The newest snapshot joined with its stations, for GET /api/now. */
+const statusOf = (source: SourceDoc | undefined): SourceStatus => ({
+  lastSuccessAt: source?.lastSuccessAt?.toISOString() ?? null,
+  failing: Boolean(source?.lastError),
+});
+
+/** Everything the map shows, for GET /api/now. */
 export async function buildNow(db: Db, now: Date): Promise<NowResponse> {
-  const [snapshot, stations, source] = await Promise.all([
+  const recent = { lastAt: { $gte: new Date(now.getTime() - KEEP_SILENT_MS) } };
+  const [snapshot, stations, levels, warnings, sourceDocs] = await Promise.all([
     db.collection<SnapshotDoc>("snapshots").findOne({}, { sort: { at: -1 } }),
-    db
-      .collection<StationDoc>("stations")
-      .find({ lastAt: { $gte: new Date(now.getTime() - KEEP_SILENT_MS) } })
-      .toArray(),
-    db.collection<SourceDoc>("sources").findOne({ _id: "rain" }),
+    db.collection<StationDoc>("stations").find(recent).toArray(),
+    db.collection<LevelDoc>("levels").find(recent).toArray(),
+    loadWarnings(db),
+    db.collection<SourceDoc>("sources").find().toArray(),
   ]);
   const readings = new Map(snapshot?.readings.map((r) => [r.id, r]));
+  const sources = new Map(sourceDocs.map((s) => [s._id, s]));
   return {
     generatedAt: now.toISOString(),
     snapshotAt: snapshot?.at.toISOString() ?? null,
@@ -32,12 +40,15 @@ export async function buildNow(db: Db, now: Date): Promise<NowResponse> {
         };
       },
     ),
-    sources: [
-      {
-        id: "rain",
-        lastSuccessAt: source?.lastSuccessAt?.toISOString() ?? null,
-        failing: Boolean(source?.lastError),
-      },
-    ],
+    sources: [{ id: "rain", ...statusOf(sources.get("rain")) }],
+    levels: {
+      status: statusOf(sources.get("levels")),
+      stations: levels.map(({ _id, lastAt, ...level }) => ({
+        id: _id,
+        ...level,
+        lastAt: lastAt.toISOString(),
+      })),
+    },
+    warnings,
   };
 }

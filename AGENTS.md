@@ -2,7 +2,7 @@
 
 Guidance for AI coding agents (and humans) working in this repository.
 
-ChuvaSP is a TanStack Start app on Bun that maps rain in the São Paulo metro area. A Vercel Schedule calls `POST /api/collect` every 15 minutes, which stores one snapshot in MongoDB. The browser polls `GET /api/now` and does all the filtering.
+ChuvaSP is a TanStack Start app on Bun that maps rain, river levels and official warnings in the São Paulo metro area. A Vercel Schedule calls `POST /api/collect` every 15 minutes, which stores one snapshot in MongoDB. The browser polls `GET /api/now` and does all the filtering.
 
 [Design](docs/superpowers/specs/2026-12-22-chuvasp-design.md) · [plans](docs/superpowers/plans)
 
@@ -42,6 +42,11 @@ Before calling a change done, run the format check (`bun fmt --check`), lint, ty
 - Store UTC, show `America/Sao_Paulo`. GeoJSON order is `[longitude, latitude]`.
 - Rain colours in `bands.ts` and `app.css` must match, and pass the dataviz palette validator.
 - Data refreshes never move the map.
+- Never add an id to `sources` in `/api/now`: tabs opened before levels and warnings accept only `"rain"`. New data goes in new optional fields.
+- River levels show a trend, never a flood level. Units and reference heights vary: give centimetres only when `changeCm` is known.
+- Word caveats so they can't pass for an all-clear: "O ChuvaSP não avalia o risco", not "Não indica risco".
+- "No warnings" may be said only when both INMET and Cemaden were read recently. One unreadable warning fails that source's whole read.
+- INMET and Cemaden times are Brasília time, except Cemaden's `atualizado`, which is UTC.
 
 ## Tests
 

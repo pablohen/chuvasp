@@ -13,6 +13,7 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as ApiCollectRouteImport } from './routes/api.collect'
 import { Route as ApiHealthRouteImport } from './routes/api.health'
 import { Route as ApiNowRouteImport } from './routes/api.now'
+import { Route as ApiStationsIdRouteImport } from './routes/api.stations.$id'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -34,18 +35,25 @@ const ApiNowRoute = ApiNowRouteImport.update({
   path: '/api/now',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiStationsIdRoute = ApiStationsIdRouteImport.update({
+  id: '/api/stations/$id',
+  path: '/api/stations/$id',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/api/collect': typeof ApiCollectRoute
   '/api/health': typeof ApiHealthRoute
   '/api/now': typeof ApiNowRoute
+  '/api/stations/$id': typeof ApiStationsIdRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/api/collect': typeof ApiCollectRoute
   '/api/health': typeof ApiHealthRoute
   '/api/now': typeof ApiNowRoute
+  '/api/stations/$id': typeof ApiStationsIdRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -53,13 +61,21 @@ export interface FileRoutesById {
   '/api/collect': typeof ApiCollectRoute
   '/api/health': typeof ApiHealthRoute
   '/api/now': typeof ApiNowRoute
+  '/api/stations/$id': typeof ApiStationsIdRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/api/collect' | '/api/health' | '/api/now'
+  fullPaths:
+    '/' | '/api/collect' | '/api/health' | '/api/now' | '/api/stations/$id'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/api/collect' | '/api/health' | '/api/now'
-  id: '__root__' | '/' | '/api/collect' | '/api/health' | '/api/now'
+  to: '/' | '/api/collect' | '/api/health' | '/api/now' | '/api/stations/$id'
+  id:
+    | '__root__'
+    | '/'
+    | '/api/collect'
+    | '/api/health'
+    | '/api/now'
+    | '/api/stations/$id'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -67,6 +83,7 @@ export interface RootRouteChildren {
   ApiCollectRoute: typeof ApiCollectRoute
   ApiHealthRoute: typeof ApiHealthRoute
   ApiNowRoute: typeof ApiNowRoute
+  ApiStationsIdRoute: typeof ApiStationsIdRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -99,6 +116,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiNowRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/stations/$id': {
+      id: '/api/stations/$id'
+      path: '/api/stations/$id'
+      fullPath: '/api/stations/$id'
+      preLoaderRoute: typeof ApiStationsIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -107,6 +131,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiCollectRoute: ApiCollectRoute,
   ApiHealthRoute: ApiHealthRoute,
   ApiNowRoute: ApiNowRoute,
+  ApiStationsIdRoute: ApiStationsIdRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

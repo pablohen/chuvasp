@@ -52,6 +52,10 @@
   --rain-4: #1757ac;
   --rain-5: #0e3d7e;
   --rain-neutral: #6b6b6b;
+  --level-line: #8f5200;
+  --warning-1: #c08a00;
+  --warning-2: #c8420a;
+  --warning-3: #7d1128;
 }
 [data-mantine-color-scheme="dark"] {
   --rain-1: #1757ac;
@@ -60,4 +64,8 @@
   --rain-4: #84b9f3;
   --rain-5: #cce3fd;
   --rain-neutral: #a3a3a3;
+  --level-line: #c98a1b;
+  --warning-1: #f7dc6f;
+  --warning-2: #e8792b;
+  --warning-3: #e0315a;
 }

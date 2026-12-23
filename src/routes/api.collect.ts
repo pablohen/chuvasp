@@ -10,9 +10,28 @@ export const Route = createFileRoute("/api/collect")({
           return Response.json({ error: "Unauthorized" }, { status: 401 });
         const { getDb } = await import("~/lib/db.server");
         const { collectRain } = await import("~/features/rain/collect.server");
+        const { collectLevels } =
+          await import("~/features/levels/collect.server");
+        const { collectWarnings } =
+          await import("~/features/warnings/collect.server");
         try {
-          const rain = await collectRain(await getDb(), new Date());
-          return Response.json({ rain }, { status: rain.ok ? 200 : 502 });
+          const db = await getDb();
+          const now = new Date();
+          const runs = [
+            collectRain(db, now),
+            collectLevels(db, now),
+            collectWarnings(db, now),
+          ] as const;
+          // Each records its own source's failure and only throws when the
+          // database fails; even then, let the others finish.
+          await Promise.allSettled(runs);
+          const [rain, levels, warnings] = await Promise.all(runs);
+          const ok =
+            rain.ok && levels.ok && warnings.inmet.ok && warnings.cemaden.ok;
+          return Response.json(
+            { rain, levels, warnings },
+            { status: ok ? 200 : 502 },
+          );
         } catch (err) {
           console.error("collect: database error:", err);
           return Response.json(
