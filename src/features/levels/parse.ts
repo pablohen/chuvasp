@@ -4,6 +4,7 @@ import type { LevelStation } from "~/features/rain/schemas";
 import { readWindow, StationSchema } from "~/features/rain/sibh";
 import { distanceKm } from "~/features/rain/view";
 import { levelTrend } from "./trend";
+import { IN_METRES } from "./units";
 
 export type LevelWindow = 1 | 3 | 24;
 export type LevelReading = Omit<LevelStation, "lastAt"> & { lastAt: Date };
@@ -23,12 +24,6 @@ type RawLevel = z.infer<typeof LevelSchema>;
 
 /** Values here are centimetres above sea level; others, a local reference. */
 const isAboveSea = (value: number) => value >= 50_000 && value <= 100_000;
-
-/**
- * Paiva Castro and Águas Claras send metres above sea level (744.78), so a
- * 1 m rise would pass for a steady level.
- */
-const IN_METRES = new Set(["33578", "33580"]);
 
 const SAME_SENSOR_KM = 1;
 /** SIBH's averages carry floating-point noise. */
@@ -65,6 +60,7 @@ export function parseLevels(raw: Record<LevelWindow, unknown>): LevelReading[] {
   return mergeDuplicates(h24.values()).map((s) => {
     const id = s.station_prefix_id;
     const windows = [s, h3.get(id), h1.get(id)];
+    // In metres, a 1 m rise would pass for a steady level.
     const { trend, deltaCm } = IN_METRES.has(id)
       ? { trend: null, deltaCm: null }
       : levelTrend(h1.get(id), h3.get(id));

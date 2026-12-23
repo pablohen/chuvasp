@@ -3,13 +3,19 @@ import { HistoryResponseSchema } from "~/features/rain/schemas";
 import { closeDb, getDb } from "~/lib/db.server";
 import { Route } from "~/routes/api.stations.$id";
 
-type Handler = (ctx: { params: { id: string } }) => Promise<Response>;
-const get = (id: string) =>
+type Handler = (ctx: {
+  params: { id: string };
+  request: Request;
+}) => Promise<Response>;
+const get = (id: string, query = "") =>
   (
     Route as unknown as {
       options: { server: { handlers: { GET: Handler } } };
     }
-  ).options.server.handlers.GET({ params: { id } });
+  ).options.server.handlers.GET({
+    params: { id },
+    request: new Request(`http://localhost/api/stations/${id}${query}`),
+  });
 
 /** SIBH's row for the current hour. */
 const current = () => ({
@@ -42,6 +48,12 @@ describe("GET /api/stations/:id", () => {
     for (const key of ["MONGODB_URI", "MONGODB_DB"])
       if (env[key] === undefined) delete process.env[key];
       else process.env[key] = env[key];
+  });
+
+  it("refuses a query, which would get around the CDN's cache", async () => {
+    const res = await get("26", "?x=1");
+    expect(res.status).toBe(400);
+    expect(sibh).not.toHaveBeenCalled();
   });
 
   it("answers 404 to an impossible id, without a database", async () => {

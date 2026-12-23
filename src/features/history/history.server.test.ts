@@ -51,6 +51,18 @@ describe.skipIf(!process.env.MONGODB_TEST_URI)("loadHistory", () => {
     expect(got?.points[0]?.value).toBe(0);
   });
 
+  it("turns the stations that send metres into centimetres", async () => {
+    await db.collection<{ _id: string }>("levels").insertOne({ _id: "33578" });
+    const metres = {
+      measurements: [
+        { date: "2026/12/23 19", value: 744.78 },
+        { date: "2026/12/23 20", value: 745.8 },
+      ],
+    };
+    const got = await loadHistory(db, "33578", NOW, as(answering(metres)));
+    expect(got?.points.at(-1)?.value).toBe(102);
+  });
+
   it("returns null for an unknown station, without asking SIBH", async () => {
     const fetcher = answering(rain);
     expect(await loadHistory(db, "1", NOW, as(fetcher))).toBeNull();

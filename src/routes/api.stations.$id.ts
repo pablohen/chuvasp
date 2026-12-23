@@ -6,7 +6,13 @@ const NO_STORE = { "Cache-Control": "no-store" };
 export const Route = createFileRoute("/api/stations/$id")({
   server: {
     handlers: {
-      GET: async ({ params: { id } }) => {
+      GET: async ({ params: { id }, request }) => {
+        // Each query would be a new entry in the CDN, and a new call to SIBH.
+        if (new URL(request.url).search)
+          return Response.json(
+            { error: "Esta rota não aceita parâmetros" },
+            { status: 400, headers: NO_STORE },
+          );
         const notFound = () =>
           Response.json(
             { error: "Estação não encontrada" },

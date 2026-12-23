@@ -1,5 +1,6 @@
 import type { Db } from "mongodb";
 import type { HistoryResponse } from "~/features/rain/schemas";
+import { IN_METRES } from "~/features/levels/units";
 import { fetchJson } from "~/lib/fetch-json.server";
 import { historyUrl, parseHistory } from "./parse";
 
@@ -21,5 +22,6 @@ export async function loadHistory(
   if (!rain && !level) return null;
   const kind = rain ? "rain" : "level";
   const raw = await fetchJson(historyUrl(id, now), "SIBH history", fetcher);
-  return { id, kind, points: parseHistory(raw, kind, now) };
+  const scale = IN_METRES.has(id) ? 100 : 1;
+  return { id, kind, points: parseHistory(raw, kind, now, scale) };
 }

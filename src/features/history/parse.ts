@@ -38,6 +38,8 @@ export function parseHistory(
   raw: unknown,
   kind: HistoryResponse["kind"],
   now: Date,
+  /** What turns the station's level into centimetres. */
+  scale = 1,
 ): HistoryResponse["points"] {
   const { measurements } = ResponseSchema.parse(raw);
   const values = new Map<number, number>();
@@ -67,7 +69,7 @@ export function parseHistory(
     const point = { at: new Date(at).toISOString(), value: null };
     if (value === undefined) return point;
     if (kind === "level")
-      return { ...point, value: round(value - (first ?? value)) };
+      return { ...point, value: round((value - (first ?? value)) * scale) };
     return value < 0 || value > MAX_MM
       ? point
       : { ...point, value: round(value) };
