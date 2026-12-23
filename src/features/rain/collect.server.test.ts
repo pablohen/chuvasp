@@ -7,6 +7,7 @@ import {
   type SourceDoc,
   type StationDoc,
 } from "./collect.server";
+import { buildNow } from "./now.server";
 import sibh1 from "./fixtures/sibh-1h.json";
 import sibh6 from "./fixtures/sibh-6h.json";
 import sibh24 from "./fixtures/sibh-24h.json";
@@ -16,7 +17,10 @@ const LATER = new Date("2026-12-22T21:20:00Z");
 const BODIES: Record<string, unknown> = { 1: sibh1, 6: sibh6, 24: sibh24 };
 
 /** Serves the fixtures; `failures[hours]` requests fail before it works. */
-function sibh(failures: Record<string, number> = {}): typeof fetch {
+function sibh(
+  failures: Record<string, number> = {},
+  bodies = BODIES,
+): typeof fetch {
   const left = { ...failures };
   return (async (url: string) => {
     const hours = new URL(url).searchParams.get("hours") ?? "";
@@ -24,8 +28,26 @@ function sibh(failures: Record<string, number> = {}): typeof fetch {
       left[hours] = (left[hours] ?? 0) - 1;
       return new Response("<html>oops</html>", { status: 500 });
     }
-    return Response.json(BODIES[hours]);
+    return Response.json(bodies[hours]);
   }) as unknown as typeof fetch;
+}
+
+/** The fixtures with station 200 reporting these totals. */
+function osasco(h1: number, h6: number, h24: number): typeof fetch {
+  const values: Record<string, number> = { 1: h1, 6: h6, 24: h24 };
+  const bodies = Object.fromEntries(
+    Object.entries({ 1: sibh1, 6: sibh6, 24: sibh24 }).map(([hours, body]) => [
+      hours,
+      {
+        measurements: body.measurements.map((m) =>
+          String(m.station_prefix_id) === "200"
+            ? { ...m, value: values[hours] }
+            : m,
+        ),
+      },
+    ]),
+  );
+  return sibh({}, bodies);
 }
 
 describe.skipIf(!process.env.MONGODB_TEST_URI)("collectRain", () => {
@@ -110,6 +132,55 @@ describe.skipIf(!process.env.MONGODB_TEST_URI)("collectRain", () => {
   it("retries a request once", async () => {
     const run = await collectRain(db, AT, sibh({ 24: 1 }));
     expect(run.ok).toBe(true);
+  });
+
+  describe("after an impossible total", () => {
+    const after = (hours: number) => new Date(AT.getTime() + hours * 3600_000);
+    const reading = async () => {
+      const { stations } = await buildNow(db, after(0));
+      const s = stations.find(({ id }) => id === "200");
+      return [s?.h1, s?.h6, s?.h24];
+    };
+
+    it("hides each total until the spike has left its window", async () => {
+      await collectRain(db, AT, osasco(350, 350, 350));
+      expect(await reading()).toEqual([null, null, null]);
+      await collectRain(db, after(2), osasco(1, 351, 351));
+      expect(await reading()).toEqual([1, null, null]);
+      await collectRain(db, after(5.75), osasco(0, 351, 351));
+      expect(await reading()).toEqual([0, null, null]);
+      await collectRain(db, after(6.25), osasco(0, 1, 351));
+      expect(await reading()).toEqual([0, 1, null]);
+      await collectRain(db, after(23.75), osasco(0, 0, 351));
+      expect(await reading()).toEqual([0, 0, null]);
+      await collectRain(db, after(24.25), osasco(0, 0, 1));
+      expect(await reading()).toEqual([0, 0, 1]);
+    });
+
+    it("starts over when the gauge spikes again", async () => {
+      await collectRain(db, AT, osasco(350, 350, 350));
+      await collectRain(db, after(5), osasco(300, 650, 650));
+      await collectRain(db, after(7), osasco(0, 300, 650));
+      expect(await reading()).toEqual([0, null, null]);
+    });
+
+    it("leaves the other stations alone", async () => {
+      await collectRain(db, AT, osasco(350, 350, 350));
+      await collectRain(db, after(2), osasco(1, 351, 351));
+      const [, second] = await snapshots();
+      expect(second?.readings).toContainEqual({
+        id: "96",
+        h1: null,
+        h6: 11.8,
+        h24: 11.8,
+      });
+    });
+
+    it("keeps the internal mark out of the API", async () => {
+      await collectRain(db, AT, osasco(350, 350, 350));
+      const { stations } = await buildNow(db, AT);
+      for (const s of stations) expect(s).not.toHaveProperty("brokenAt");
+    });
   });
 
   it("expires snapshots after 7 days", async () => {

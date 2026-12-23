@@ -19,17 +19,19 @@ export async function buildNow(db: Db, now: Date): Promise<NowResponse> {
   return {
     generatedAt: now.toISOString(),
     snapshotAt: snapshot?.at.toISOString() ?? null,
-    stations: stations.map(({ _id, lastAt, ...station }) => {
-      const r = readings.get(_id);
-      return {
-        id: _id,
-        ...station,
-        lastAt: lastAt.toISOString(),
-        h1: r?.h1 ?? null,
-        h6: r?.h6 ?? null,
-        h24: r?.h24 ?? null,
-      };
-    }),
+    stations: stations.map(
+      ({ _id, lastAt, brokenAt: _brokenAt, ...station }) => {
+        const r = readings.get(_id);
+        return {
+          id: _id,
+          ...station,
+          lastAt: lastAt.toISOString(),
+          h1: r?.h1 ?? null,
+          h6: r?.h6 ?? null,
+          h24: r?.h24 ?? null,
+        };
+      },
+    ),
     sources: [
       {
         id: "rain",

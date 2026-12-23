@@ -17,6 +17,8 @@ export type StationReading = {
   h1: number | null;
   h6: number | null;
   h24: number | null;
+  /** The last 1 or 6 hours hold an impossible total. */
+  spiked: boolean;
 };
 
 export const rainUrl = (hours: RainWindow) =>
@@ -84,8 +86,9 @@ export function parseRain(raw: Record<RainWindow, unknown>): StationReading[] {
   return [...h24.values()].map((s) => {
     const id = s.station_prefix_id;
     // An impossible total also spoils the longer windows, which contain it.
-    const broken1 = (h1.get(id)?.value ?? 0) > MAX_MM[1];
-    const broken6 = broken1 || (h6.get(id)?.value ?? 0) > MAX_MM[6];
+    const daily = s.measurement_gap >= DAILY_GAP;
+    const broken1 = !daily && (h1.get(id)?.value ?? 0) > MAX_MM[1];
+    const broken6 = broken1 || (!daily && (h6.get(id)?.value ?? 0) > MAX_MM[6]);
     const broken24 = broken6 || s.value > MAX_MM[24];
     const dates = [s, h6.get(id), h1.get(id)].flatMap((w) =>
       w ? [Date.parse(w.max_date)] : [],
@@ -102,6 +105,7 @@ export function parseRain(raw: Record<RainWindow, unknown>): StationReading[] {
       h1: broken1 ? null : total(h1.get(id), 1),
       h6: broken6 ? null : total(h6.get(id), 6),
       h24: broken24 ? null : total(s, 24),
+      spiked: broken6,
     };
   });
 }
