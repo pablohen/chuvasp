@@ -3,9 +3,18 @@ import { WarningCircleIcon } from "@phosphor-icons/react";
 import { useEffect, useMemo, useRef } from "react";
 import type { Flood, NowResponse } from "~/features/rain/schemas";
 import type { FloodIcon } from "../icons";
-import { COVERAGE, floodsProblem, noFloodsText, unplacedText } from "../text";
+import {
+  activeText,
+  COVERAGE,
+  floodsProblem,
+  LINE_MEANING,
+  noEndText,
+  noFloodsText,
+  unplacedText,
+} from "../text";
 import { FloodMark } from "./FloodMark";
 import { FloodRow } from "./FloodRow";
+import { Fold } from "./Fold";
 import { groupFloods } from "./floods";
 
 const FOLD_OVER = 5;
@@ -77,6 +86,17 @@ export function FloodList({
         ))}
       </Stack>
     );
+  /** What comes after the first few, folded. */
+  const rest = (list: Flood[], countText: (count: number) => string) => {
+    const folded = list.slice(FOLD_OVER);
+    if (folded.length === 0) return null;
+    const summary = `Mais ${countText(folded.length)}`;
+    return (
+      <Fold summary={summary} holds={folded.find((f) => f.id === selected)?.id}>
+        {rows(folded, summary)}
+      </Fold>
+    );
+  };
   return (
     <Stack gap={4}>
       <Title order={2} size="h6">
@@ -116,14 +136,16 @@ export function FloodList({
               {LEGEND.map(([icon, label]) => (
                 <Group key={icon} gap={6} wrap="nowrap">
                   <FloodMark icon={icon} />
+                  <FloodMark icon={icon} street />
                   <Text size="xs">{label}</Text>
                 </Group>
               ))}
-              <Group gap={6} wrap="nowrap">
-                <FloodMark icon="impassable" street />
-                <Text size="xs">Local aproximado</Text>
-              </Group>
             </SimpleGrid>
+          )}
+          {shown && (
+            <Text size="xs" c="dimmed">
+              {LINE_MEANING}
+            </Text>
           )}
           {unplaced > 0 && (
             <Text size="xs" fw={600}>
@@ -132,15 +154,22 @@ export function FloodList({
           )}
         </Stack>
       )}
-      {rows(active, "Alagamentos ativos")}
-      {rows(unknown, "Alagamentos sem horário de fim")}
+      {active.length > 0 && (
+        <Text size="sm" fw={600}>
+          {activeText(active.length)}
+        </Text>
+      )}
+      {rows(active.slice(0, FOLD_OVER), "Alagamentos ativos")}
+      {rest(active, activeText)}
+      {rows(unknown.slice(0, FOLD_OVER), "Alagamentos sem horário de fim")}
+      {rest(unknown, noEndText)}
       {ended.length > FOLD_OVER ? (
-        <details open={ended.some((f) => f.id === selected) || undefined}>
-          <Text component="summary" size="sm" py={6}>
-            Encerrados hoje ({ended.length})
-          </Text>
+        <Fold
+          summary={`Encerrados hoje (${ended.length})`}
+          holds={ended.find((f) => f.id === selected)?.id}
+        >
           {rows(ended, "Alagamentos encerrados hoje")}
-        </details>
+        </Fold>
       ) : (
         rows(ended, "Alagamentos encerrados hoje")
       )}

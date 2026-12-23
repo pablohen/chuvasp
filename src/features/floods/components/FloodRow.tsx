@@ -8,7 +8,7 @@ import {
   UNPLACED,
   whereText,
 } from "../text";
-import { FloodMark } from "./FloodMark";
+import { FloodMark, MARK_WIDTH } from "./FloodMark";
 
 /** A flood; choosing one shows it on the map, choosing it again lets go. */
 export function FloodRow({
@@ -28,7 +28,12 @@ export function FloodRow({
   const where = whereText(f);
   const text = (
     <Group gap="xs" wrap="nowrap" align="flex-start">
-      <Box mt={2} w={16} h={16} style={{ flexShrink: 0 }}>
+      <Box
+        mt={2}
+        w={MARK_WIDTH}
+        h={16}
+        style={{ flexShrink: 0, textAlign: "center" }}
+      >
         {precision !== "none" && (
           <FloodMark
             icon={floodIconOf(f, nowMs)}

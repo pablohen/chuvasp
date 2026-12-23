@@ -101,6 +101,37 @@ describe("FloodList", () => {
     expect(html).toContain('aria-pressed="true"');
   });
 
+  it("folds active floods after the first 5, and always says how many", () => {
+    const items = ["A", "B", "C", "D", "E", "F", "G"].map((id, i) =>
+      flood(id, { startsAt: `2026-12-16T19:0${9 - i}:00.000Z` }),
+    );
+    const html = render({ items });
+    const fold = html.indexOf("<details");
+    expect(html).toContain("7 alagamentos ativos");
+    expect(html.indexOf("7 alagamentos ativos")).toBeLessThan(fold);
+    expect(html).toContain("Mais 2 alagamentos ativos");
+    expect(html.indexOf("R E<")).toBeLessThan(fold);
+    expect(html.indexOf("R F<")).toBeGreaterThan(fold);
+    expect(html).not.toMatch(/<details[^>]* open/);
+    expect(render({ items }, { selected: "G" })).toMatch(/<details[^>]* open/);
+    expect(render({ items }, { selected: "A" })).not.toMatch(
+      /<details[^>]* open/,
+    );
+    expect(render({ items: items.slice(0, 6) })).toContain(
+      "Mais 1 alagamento ativo<",
+    );
+    expect(render({ items: items.slice(0, 5) })).not.toContain("<details");
+  });
+
+  it("folds floods without an end the same way", () => {
+    const items = ["A", "B", "C", "D", "E", "F"].map((id) =>
+      flood(id, { open: false }),
+    );
+    expect(render({ items })).toContain(
+      "Mais 1 alagamento sem horário de fim<",
+    );
+  });
+
   it("says when a street is all that is known", () => {
     const place: Flood["place"] = { precision: "street", lines: [] };
     expect(render({ items: [flood("A", { place })] })).toContain(

@@ -1,11 +1,8 @@
 import "maplibre-gl/dist/maplibre-gl.css";
 import { useComputedColorScheme } from "@mantine/core";
-import type { FeatureCollection, MultiPolygon, Point } from "geojson";
+import type { FeatureCollection } from "geojson";
 import {
-  type CircleLayerSpecification,
-  type ExpressionSpecification,
   type GeoJSONSource,
-  type LineLayerSpecification,
   Map as MapLibreMap,
   Marker,
   NavigationControl,
@@ -19,26 +16,24 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { shortMoment } from "~/lib/dates";
 import { autoHideAttribution } from "~/lib/map-attribution";
 import { toFloodFeatures } from "~/features/floods/components/floods";
-import { drawFloodIcon, FLOOD_ICONS } from "~/features/floods/icons";
-import {
-  drawLevelIcon,
-  type LevelIcon,
-  levelIconOf,
-} from "~/features/levels/icons";
 import { NO_RISK_JUDGEMENT, trendText } from "~/features/levels/text";
-import {
-  FLOOD_COLOR,
-  HALO,
-  LEVEL_COLOR,
-  NEUTRAL,
-  RAIN_COLORS,
-  type Scheme,
-  WARNING_COLORS,
-} from "../bands";
-import metroCities from "../metro-cities.json";
+import type { Scheme } from "../bands";
 import type { Flood, LevelStation, Station, Warning } from "../schemas";
-import { type Band, bandOf, rainOf, shortName } from "../view";
+import { shortName } from "../view";
 import type { RainWindow } from "../windows";
+import {
+  addLayers,
+  FLOOD_TAP_LAYERS,
+  LAYER,
+  LEVELS,
+  pickHit,
+  setFloodData,
+  SOURCE,
+  toArea,
+  toFeatures,
+  toLevelFeatures,
+  WARNING,
+} from "./map-layers";
 import { MapNotice } from "./MapNotice";
 
 // MapLibre resolves its worker relative to its own module URL, which breaks
@@ -66,36 +61,7 @@ const plainStyle = (scheme: Scheme): StyleSpecification => ({
 const METRO_BOUNDS: [number, number, number, number] = [
   -47.25, -24.1, -45.65, -23.15,
 ];
-const SOURCE = "stations";
-const LAYER = "stations";
-const LEVELS = "levels";
-const WARNING = "warning";
-const FLOODS = "floods";
-const FLOOD_LINE = "floods-line";
-const FLOOD_HIT = "floods-hit";
 const STATION_ZOOM = 12;
-/** How far from a dot a tap still counts: dry ones are 8 px wide. */
-const TAP_PX = 14;
-/** Level icons sit this far right of their station, times their size. */
-const LEVEL_SHIFT_PX = 18;
-/** Zoom and icon size, interpolated in between. */
-const LEVEL_SIZES = [
-  [8, 0.6],
-  [13, 1.1],
-] as const;
-
-/** The same for flood squares; the chosen one is larger. */
-const FLOOD_SIZES = [
-  [8, 0.6],
-  [13, 1],
-] as const;
-
-function levelShift(zoom: number): number {
-  const [[z0, s0], [z1, s1]] = LEVEL_SIZES;
-  const t = Math.min(1, Math.max(0, (zoom - z0) / (z1 - z0)));
-  return LEVEL_SHIFT_PX * (s0 + t * (s1 - s0));
-}
-
 /** The panel covers the left on desktop and the bottom 45% on phones. */
 function panelPadding(container: HTMLElement) {
   return container.clientWidth >= 768
@@ -103,266 +69,9 @@ function panelPadding(container: HTMLElement) {
     : { left: 8, top: 8, right: 8, bottom: window.innerHeight * 0.45 + 8 };
 }
 
-/** Drawing order and paint key: silent -1, dry 0, then the rain bands. */
-const level = (band: Band) =>
-  band === "silent" ? -1 : band === "dry" ? 0 : band;
-
-type Props = { level: number; mm: number };
-
-function toFeatures(
-  stations: Station[],
-  w: RainWindow,
-): FeatureCollection<Point, Props> {
-  return {
-    type: "FeatureCollection",
-    features: stations.map((s) => {
-      const mm = rainOf(s, w);
-      return {
-        type: "Feature",
-        id: Number(s.id),
-        geometry: { type: "Point", coordinates: [s.lon, s.lat] },
-        properties: { id: s.id, level: level(bandOf(mm, w)), mm: mm ?? -1 },
-      };
-    }),
-  };
-}
-
-function circlePaint(scheme: Scheme): CircleLayerSpecification["paint"] {
-  const neutral = NEUTRAL[scheme];
-  const rain = RAIN_COLORS[scheme];
-  const byLevel = (
-    silent: string | number,
-    dry: string | number,
-    bands: readonly (string | number)[],
-  ): ExpressionSpecification =>
-    [
-      "match",
-      ["get", "level"],
-      -1,
-      silent,
-      0,
-      dry,
-      ...bands.slice(0, 4).flatMap((v, i) => [i + 1, v]),
-      bands[4],
-    ] as unknown as ExpressionSpecification;
-  return {
-    "circle-color": byLevel(neutral, neutral, rain),
-    "circle-opacity": byLevel(0, 1, [1, 1, 1, 1, 1]),
-    "circle-stroke-color": byLevel(
-      neutral,
-      HALO[scheme],
-      rain.map(() => HALO[scheme]),
-    ),
-    "circle-stroke-width": 1.5,
-    "circle-radius": [
-      "interpolate",
-      ["linear"],
-      ["zoom"],
-      8,
-      byLevel(2.5, 2.5, [4.5, 5.5, 6.5, 8, 9.5]),
-      13,
-      byLevel(5, 5, [9, 10, 12, 14, 16]),
-    ],
-  };
-}
-
 const NUMBER = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 1 });
 const amount = (mm: number | null) =>
   mm === null ? "sem dados" : `${NUMBER.format(mm)} mm`;
-
-function toLevelFeatures(
-  levels: LevelStation[],
-): FeatureCollection<Point, { id: string; icon: LevelIcon; moving: number }> {
-  return {
-    type: "FeatureCollection",
-    features: levels.map((s) => ({
-      type: "Feature",
-      id: Number(s.id),
-      geometry: { type: "Point", coordinates: [s.lon, s.lat] },
-      properties: {
-        id: s.id,
-        icon: levelIconOf(s.trend),
-        moving: s.trend === "rising" ? 2 : s.trend === "falling" ? 1 : 0,
-      },
-    })),
-  };
-}
-
-/** The municipalities a warning covers. */
-function toArea(
-  warning: Warning | undefined,
-): FeatureCollection<MultiPolygon, { severity: number }> {
-  const rings = metroCities as unknown as Record<string, [number, number][][]>;
-  return {
-    type: "FeatureCollection",
-    features: (warning?.cities ?? []).map((code) => ({
-      type: "Feature",
-      geometry: {
-        type: "MultiPolygon",
-        coordinates: (rings[code] ?? []).map((ring) => [ring]),
-      },
-      properties: { severity: warning?.severity ?? 1 },
-    })),
-  };
-}
-
-/** Adds our images, sources and layers to a style that has just loaded. */
-function addLayers(
-  map: MapLibreMap,
-  scheme: Scheme,
-  data: {
-    features: ReturnType<typeof toFeatures>;
-    levelFeatures: ReturnType<typeof toLevelFeatures>;
-    area: ReturnType<typeof toArea>;
-    floodFeatures: ReturnType<typeof toFloodFeatures>;
-  },
-) {
-  const [mild, high, extreme] = WARNING_COLORS[scheme];
-  const color: ExpressionSpecification = [
-    "match",
-    ["get", "severity"],
-    1,
-    mild,
-    2,
-    high,
-    extreme,
-  ];
-  map.addSource(WARNING, { type: "geojson", data: data.area });
-  map.addLayer({
-    id: `${WARNING}-fill`,
-    type: "fill",
-    source: WARNING,
-    paint: { "fill-color": color, "fill-opacity": 0.12 },
-  });
-  map.addLayer({
-    id: `${WARNING}-line`,
-    type: "line",
-    source: WARNING,
-    paint: { "line-color": color, "line-width": 1.5 },
-  });
-  map.addSource(SOURCE, { type: "geojson", data: data.features });
-  map.addLayer({
-    id: LAYER,
-    type: "circle",
-    source: SOURCE,
-    paint: circlePaint(scheme),
-    // The wettest on top.
-    layout: { "circle-sort-key": ["get", "mm"] },
-  });
-  for (const icon of ["rising", "steady", "falling", "none"] as const)
-    map.addImage(
-      `level-${icon}`,
-      drawLevelIcon(icon, LEVEL_COLOR[scheme], HALO[scheme]),
-      { pixelRatio: 2 },
-    );
-  map.addSource(LEVELS, { type: "geojson", data: data.levelFeatures });
-  map.addLayer({
-    id: LEVELS,
-    type: "symbol",
-    source: LEVELS,
-    layout: {
-      "icon-image": ["concat", "level-", ["get", "icon"]],
-      "icon-size": [
-        "interpolate",
-        ["linear"],
-        ["zoom"],
-        ...LEVEL_SIZES[0],
-        ...LEVEL_SIZES[1],
-      ],
-      // Most level stations share their spot with a rain one.
-      "icon-offset": [LEVEL_SHIFT_PX, 0],
-      // Every station shows, however crowded; moving ones on top.
-      "icon-allow-overlap": true,
-      "icon-ignore-placement": true,
-      "symbol-sort-key": ["get", "moving"],
-    },
-  });
-  addFloods(map, scheme, data.floodFeatures);
-}
-
-/**
- * Floods, above everything else: the most urgent. A line means "somewhere on
- * this street", so it never gets a square.
- */
-function addFloods(
-  map: MapLibreMap,
-  scheme: Scheme,
-  data: ReturnType<typeof toFloodFeatures>,
-) {
-  const chosen = (yes: number, no: number): ExpressionSpecification => [
-    "case",
-    ["get", "chosen"],
-    yes,
-    no,
-  ];
-  const fainter: ExpressionSpecification = [
-    "match",
-    ["get", "icon"],
-    "ended",
-    0.6,
-    1,
-  ];
-  const line: Omit<LineLayerSpecification, "id"> = {
-    type: "line",
-    source: FLOODS,
-    filter: ["!=", ["geometry-type"], "Point"],
-    layout: { "line-sort-key": ["get", "order"], "line-join": "round" },
-  };
-  map.addSource(FLOODS, { type: "geojson", data });
-  map.addLayer({
-    ...line,
-    id: `${FLOOD_LINE}-halo`,
-    paint: {
-      "line-color": HALO[scheme],
-      "line-width": chosen(10, 7),
-      "line-opacity": 0.8,
-    },
-  });
-  map.addLayer({
-    ...line,
-    id: FLOOD_LINE,
-    paint: {
-      "line-color": FLOOD_COLOR[scheme],
-      "line-width": chosen(6, 4),
-      "line-dasharray": [2, 1],
-      "line-opacity": fainter,
-    },
-  });
-  // Invisible, and wide enough for a finger.
-  map.addLayer({
-    ...line,
-    id: FLOOD_HIT,
-    paint: { "line-width": 2 * TAP_PX, "line-opacity": 0 },
-  });
-  for (const icon of FLOOD_ICONS)
-    map.addImage(
-      `flood-${icon}`,
-      drawFloodIcon(icon, FLOOD_COLOR[scheme], HALO[scheme]),
-      { pixelRatio: 2 },
-    );
-  map.addLayer({
-    id: FLOODS,
-    type: "symbol",
-    source: FLOODS,
-    filter: ["==", ["geometry-type"], "Point"],
-    layout: {
-      "icon-image": ["concat", "flood-", ["get", "icon"]],
-      "icon-size": [
-        "interpolate",
-        ["linear"],
-        ["zoom"],
-        ...FLOOD_SIZES.flatMap(([zoom, size]) => [
-          zoom,
-          chosen(size * 1.4, size),
-        ]),
-      ] as unknown as ExpressionSpecification,
-      "icon-allow-overlap": true,
-      "icon-ignore-placement": true,
-      "symbol-sort-key": ["get", "order"],
-    },
-    paint: { "icon-opacity": fainter },
-  });
-}
 
 /** Popup body, built from DOM nodes and text: names come from SIBH. */
 function popupContent(s: Station | LevelStation): HTMLElement {
@@ -538,47 +247,11 @@ export default function RainMap({
       setReady(true);
     });
     map.on("click", ({ point }) => {
-      if (!map.getLayer(LAYER)) return;
-      const at = (
-        box: Parameters<typeof map.queryRenderedFeatures>[0],
-        ...layers: string[]
-      ) => map.queryRenderedFeatures(box, { layers });
-      type Hit = ReturnType<typeof at>[number];
-      const distance = (f: Hit) => {
-        const drawn = map.project(
-          (f.geometry as Point).coordinates as [number, number],
-        );
-        if (f.layer.id === LEVELS) drawn.x += levelShift(map.getZoom());
-        return drawn.dist(point);
-      };
-      const closest = (...layers: string[]) =>
-        at(
-          [
-            [point.x - TAP_PX, point.y - TAP_PX],
-            [point.x + TAP_PX, point.y + TAP_PX],
-          ],
-          ...layers,
-        ).sort((a, b) => distance(a) - distance(b) || byOrder(a, b))[0];
-      // Several floods can share a corner, and the query doesn't return the
-      // one drawn on top first.
-      const byOrder = (a: Hit, b: Hit) =>
-        Number(b.properties.order ?? 0) - Number(a.properties.order ?? 0);
-      const topFlood = (layer: string) => at(point, layer).sort(byOrder)[0];
-      // The mark under the pointer, else the closest one in reach; floods
-      // first.
-      const hit =
-        topFlood(FLOODS) ??
-        topFlood(FLOOD_LINE) ??
-        at(point, LEVELS, LAYER)[0] ??
-        closest(FLOODS) ??
-        topFlood(FLOOD_HIT) ??
-        closest(LEVELS, LAYER);
-      if (!hit) return;
-      const id = String(hit.properties.id);
-      if (hit.source === FLOODS) latest.current.onSelectFlood(id);
-      else latest.current.onSelect(id);
+      const hit = pickHit(map, point);
+      if (hit?.kind === "flood") latest.current.onSelectFlood(hit.id);
+      else if (hit) latest.current.onSelect(hit.id);
     });
-    for (const layer of [LAYER, LEVELS, FLOODS, FLOOD_HIT]) {
+    for (const layer of [LAYER, LEVELS, ...FLOOD_TAP_LAYERS]) {
       map.on("mouseenter", layer, () => {
         map.getCanvas().style.cursor = "pointer";
       });
@@ -605,8 +278,7 @@ export default function RainMap({
   }, [ready, features, levelFeatures, area]);
 
   useEffect(() => {
-    if (ready)
-      mapRef.current?.getSource<GeoJSONSource>(FLOODS)?.setData(floodFeatures);
+    if (ready && mapRef.current) setFloodData(mapRef.current, floodFeatures);
   }, [ready, floodFeatures]);
 
   // The theme changed: swap the basemap. "style.load" adds our layers again,
@@ -706,7 +378,9 @@ export default function RainMap({
       />
       {plain && (
         <MapNotice>
-          O mapa de fundo não carregou. As estações continuam visíveis.
+          O mapa de fundo não carregou. As estações
+          {floodFeatures.features.length > 0 && " e os alagamentos"} continuam
+          visíveis.
         </MapNotice>
       )}
     </>

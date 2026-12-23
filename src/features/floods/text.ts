@@ -8,6 +8,8 @@ export const COVERAGE =
   "Só a cidade de São Paulo, e só o que foi informado ao CGE.";
 export const APPROXIMATE =
   "Local aproximado: o ponto exato nesta rua não é conhecido.";
+/** The legend's word on lines. */
+export const LINE_MEANING = "Linha: o ponto exato na rua não é conhecido.";
 export const UNPLACED = "Sem local no mapa";
 
 const BRT = { timeZone: "America/Sao_Paulo" } as const;
@@ -45,7 +47,15 @@ export function whereText({ reference, direction }: Flood): string {
 }
 
 export const unplacedText = (count: number) =>
-  `${count} ${count === 1 ? "alagamento" : "alagamentos"} sem local no mapa`;
+  `${count} ${many(count)} sem local no mapa`;
+
+const many = (count: number) => (count === 1 ? "alagamento" : "alagamentos");
+
+/** "31 alagamentos ativos", or "Mais 26 alagamentos ativos" for the rest. */
+export const activeText = (count: number) =>
+  `${count} ${many(count)} ${count === 1 ? "ativo" : "ativos"}`;
+export const noEndText = (count: number) =>
+  `${count} ${many(count)} sem horário de fim`;
 
 /** Why the list can't be trusted right now, if so. */
 export function floodsProblem(

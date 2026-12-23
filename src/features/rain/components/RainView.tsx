@@ -1,10 +1,10 @@
 import { AppShell, Box, Center, Group, Loader, Text } from "@mantine/core";
 import { useInterval } from "@mantine/hooks";
 import { CloudRainIcon } from "@phosphor-icons/react";
-import { ClientOnly, useRouter } from "@tanstack/react-router";
+import { ClientOnly } from "@tanstack/react-router";
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { floodBounds, groupFloods } from "~/features/floods/components/floods";
-import { floodsProblem } from "~/features/floods/text";
+import { floodsProblem, noFloodsText } from "~/features/floods/text";
 import { SearchBox } from "~/features/search/components/SearchBox";
 import { warningPhase } from "~/features/warnings/active";
 import { ColorSchemeToggle } from "~/lib/color-scheme-toggle";
@@ -102,22 +102,8 @@ export function RainView({ search, onSearchChange }: Props) {
     showFlood(allFloods.find((f) => f.id === id));
     onSearchChange({ flood: id, ...(id && { station: undefined }) });
   };
-  const router = useRouter();
-  /** Chosen on the map: also scrolls the list to it. */
-  const tapFlood = (id: string) => {
-    if (id === flood?.id) {
-      showFlood(flood);
-      setRevealFlood({ id });
-      return;
-    }
-    // Once the URL changes, the router puts the list back where it was.
-    const stop = router.subscribe("onRendered", () => {
-      stop();
-      setRevealFlood({ id });
-    });
-    selectFlood(id);
-  };
-  // A link's flood, when the first response arrives.
+  // A link's flood, when the first response arrives. Deliberately only then: if
+  // a later one brings it, zooming would be a refresh moving the map.
   const opened = useRef(false);
   useEffect(() => {
     if (!data || opened.current) return;
@@ -191,7 +177,10 @@ export function RainView({ search, onSearchChange }: Props) {
                   onSelect={select}
                   floods={floods}
                   selectedFlood={flood?.id}
-                  onSelectFlood={tapFlood}
+                  onSelectFlood={(id) => {
+                    setRevealFlood({ id });
+                    selectFlood(id);
+                  }}
                   nowMs={nowMs}
                   warning={warning}
                   focus={focus}
@@ -238,8 +227,11 @@ export function RainView({ search, onSearchChange }: Props) {
                 selected={selected?.id}
                 onSelect={select}
                 nowMs={nowMs}
-                floodNote={
-                  data?.floods ? floodsProblem(data.floods.status, nowMs) : null
+                floodTexts={
+                  data?.floods && {
+                    problem: floodsProblem(data.floods.status, nowMs),
+                    none: noFloodsText(data.floods.status, allFloods, nowMs),
+                  }
                 }
                 selectedFlood={flood?.id}
                 onSelectFlood={selectFlood}

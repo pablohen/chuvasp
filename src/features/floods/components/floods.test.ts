@@ -84,15 +84,30 @@ describe("toFloodFeatures", () => {
       NOW,
     );
     expect(features.map((f) => [f.geometry.type, f.properties])).toEqual([
-      ["Point", { id: "point", icon: "impassable", order: 3, chosen: false }],
+      ["Point", { id: "point", icon: "impassable", order: 6, chosen: false }],
       [
         "MultiLineString",
-        { id: "street", icon: "passable", order: 4, chosen: true },
+        { id: "street", icon: "passable", order: 5, chosen: true },
       ],
       ["Point", { id: "ended", icon: "ended", order: 0, chosen: false }],
-      ["Point", { id: "unknown", icon: "unknown", order: 1, chosen: false }],
+      ["Point", { id: "unknown", icon: "unknown", order: 2, chosen: false }],
     ]);
   });
+});
+
+it("keeps a chosen ended flood below an active one", () => {
+  const { features } = toFloodFeatures(
+    [
+      flood("ended", { open: false, endsAt: at(1) }),
+      flood("other", { open: false, endsAt: at(1) }),
+      flood("active", { passable: true }),
+    ],
+    "ended",
+    NOW,
+  );
+  const [ended, other, active] = features.map((f) => f.properties.order);
+  expect(ended).toBeGreaterThan(other as number);
+  expect(ended).toBeLessThan(active as number);
 });
 
 describe("floodBounds", () => {

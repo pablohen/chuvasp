@@ -59,7 +59,8 @@ export function toFloodFeatures(
           properties: {
             id: f.id,
             icon,
-            order: chosen ? FLOOD_ICONS.length : FLOOD_ICONS.indexOf(icon),
+            // Urgency first: the chosen one only goes above its equals.
+            order: 2 * FLOOD_ICONS.indexOf(icon) + Number(chosen),
             chosen,
           },
         },

@@ -33,35 +33,65 @@ export const FLOOD_SHAPES: Record<
 export const FLOOD_SQUARE = "M4 4L20 4L20 20L4 20Z";
 export const FLOOD_STROKE = 2.5;
 
+/**
+ * A street's line, never whole: it only says "somewhere here". Dashes are in
+ * line widths. Impassable lines also carry crosses.
+ */
+export const FLOOD_LINES: Record<
+  FloodIcon,
+  { dash: number[]; width: number; round: boolean }
+> = {
+  impassable: { dash: [1.5, 0.8], width: 4, round: false },
+  passable: { dash: [3.5, 1.2], width: 4, round: false },
+  unknown: { dash: [3, 1.2, 0.8, 1.2], width: 3, round: false },
+  ended: { dash: [0, 3], width: 3, round: true },
+};
+export const FLOOD_CROSS = "M7 7L17 17M17 7L7 17";
+
 const SIZE = 48;
 
-/** The icon at twice its size, for the map. */
-export function drawFloodIcon(
-  icon: FloodIcon,
-  color: string,
-  halo: string,
-): ImageData {
+/** A drawing in the 24-unit square at twice its size, for the map. */
+function drawImage(draw: (ctx: CanvasRenderingContext2D) => void): ImageData {
   const canvas = document.createElement("canvas");
   canvas.width = SIZE;
   canvas.height = SIZE;
   const ctx = canvas.getContext("2d");
   if (!ctx) return new ImageData(SIZE, SIZE);
   ctx.scale(SIZE / 24, SIZE / 24);
-  const { full, inside } = FLOOD_SHAPES[icon];
-  const square = new Path2D(FLOOD_SQUARE);
-  // The halo's colour also fills the outlined ones, over whatever is below.
-  ctx.fillStyle = full ? color : halo;
-  ctx.strokeStyle = halo;
-  ctx.lineWidth = FLOOD_STROKE + 3;
-  ctx.stroke(square);
-  ctx.fill(square);
-  ctx.strokeStyle = color;
-  ctx.lineWidth = FLOOD_STROKE;
-  ctx.stroke(square);
-  if (inside) {
-    ctx.strokeStyle = full ? halo : color;
-    ctx.lineWidth = full ? FLOOD_STROKE : 3;
-    ctx.stroke(new Path2D(inside));
-  }
+  draw(ctx);
   return ctx.getImageData(0, 0, SIZE, SIZE);
 }
+
+/** The cross on an impassable street's line. */
+export const drawFloodCross = (color: string, halo: string) =>
+  drawImage((ctx) => {
+    const cross = new Path2D(FLOOD_CROSS);
+    for (const [style, width] of [
+      [halo, 8],
+      [color, 3.5],
+    ] as const) {
+      ctx.strokeStyle = style;
+      ctx.lineWidth = width;
+      ctx.stroke(cross);
+    }
+  });
+
+export const drawFloodIcon = (icon: FloodIcon, color: string, halo: string) =>
+  drawImage((ctx) => {
+    const { full, inside } = FLOOD_SHAPES[icon];
+    const square = new Path2D(FLOOD_SQUARE);
+    // The halo's colour also fills the outlined ones, over whatever is below.
+    ctx.fillStyle = full ? color : halo;
+    ctx.strokeStyle = halo;
+    ctx.lineWidth = FLOOD_STROKE + 3;
+    ctx.stroke(square);
+    ctx.fill(square);
+    ctx.strokeStyle = color;
+    ctx.lineWidth = FLOOD_STROKE;
+    ctx.stroke(square);
+    if (inside) {
+      ctx.strokeStyle = full ? halo : color;
+      ctx.lineWidth = full ? FLOOD_STROKE : 3;
+      ctx.stroke(new Path2D(inside));
+    }
+  });

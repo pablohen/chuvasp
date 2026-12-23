@@ -2,7 +2,7 @@ import { Button, Stack, Text, Title, VisuallyHidden } from "@mantine/core";
 import { CrosshairIcon } from "@phosphor-icons/react";
 import { useState } from "react";
 import { FloodRow } from "~/features/floods/components/FloodRow";
-import { unplacedText } from "~/features/floods/text";
+import { COVERAGE, unplacedText } from "~/features/floods/text";
 import type { NearMeResult, Position } from "../near-me";
 import type { Station } from "../schemas";
 import { shortName } from "../view";
@@ -21,7 +21,7 @@ export function NearMe({
   selected,
   onSelect,
   nowMs,
-  floodNote,
+  floodTexts,
   selectedFlood,
   onSelectFlood,
 }: {
@@ -31,8 +31,8 @@ export function NearMe({
   selected: string | undefined;
   onSelect: (id: string) => void;
   nowMs: number;
-  /** Why the floods can't be trusted right now, if so. */
-  floodNote: string | null;
+  /** From `floodsProblem` and `noFloodsText`; undefined without floods. */
+  floodTexts: { problem: string | null; none: string | null } | undefined;
   selectedFlood: string | undefined;
   onSelectFlood: (id: string | undefined) => void;
 }) {
@@ -54,7 +54,8 @@ export function NearMe({
   const closest = near?.stations[0];
   const floods = near?.floods ?? [];
   const closestFlood = floods[0];
-  const hasFloods = floods.length > 0 || Boolean(near?.unplaced);
+  const floodNote =
+    floodTexts?.problem ?? (floods.length === 0 && floodTexts?.none);
   // Somewhere along a street: this is the least it can be.
   const floodDistance = ({ flood, km }: (typeof floods)[number]) =>
     `a ${KM.format(km)} km${flood.place.precision === "street" ? " ou mais" : ""}`;
@@ -79,42 +80,51 @@ export function NearMe({
             {KM.format(closest.km)} km.
             {closestFlood &&
               ` Alagamento mais próximo: ${closestFlood.flood.street}, ${floodDistance(closestFlood)}.`}
+            {floodNote && ` ${floodNote}`}
+            {floodTexts && ` Alagamentos: ${COVERAGE}`}
           </VisuallyHidden>
         )}
       </div>
-      {hasFloods && (
+      {near && floodTexts && (
         <Stack gap={4}>
           <Title order={2} size="h6">
             Alagamentos mais próximos
           </Title>
+          <Text size="xs" c="dimmed">
+            {COVERAGE}
+          </Text>
           {floodNote && (
             <Text size="xs" fw={600}>
               {floodNote}
             </Text>
           )}
-          <Stack
-            component="ul"
-            gap={0}
-            m={0}
-            p={0}
-            aria-label="Alagamentos mais próximos"
-          >
-            {floods.map((row) => (
-              <li key={row.flood.id} style={{ listStyle: "none" }}>
-                <FloodRow
-                  flood={row.flood}
-                  nowMs={nowMs}
-                  selected={row.flood.id === selectedFlood}
-                  onSelect={onSelectFlood}
-                  distance={floodDistance(row)}
-                />
-              </li>
-            ))}
-          </Stack>
-          <Text size="xs" c="dimmed">
-            Fora desta lista: os encerrados
-            {near?.unplaced ? ` e ${unplacedText(near.unplaced)}` : ""}.
-          </Text>
+          {floods.length > 0 && (
+            <Stack
+              component="ul"
+              gap={0}
+              m={0}
+              p={0}
+              aria-label="Alagamentos mais próximos"
+            >
+              {floods.map((row) => (
+                <li key={row.flood.id} style={{ listStyle: "none" }}>
+                  <FloodRow
+                    flood={row.flood}
+                    nowMs={nowMs}
+                    selected={row.flood.id === selectedFlood}
+                    onSelect={onSelectFlood}
+                    distance={floodDistance(row)}
+                  />
+                </li>
+              ))}
+            </Stack>
+          )}
+          {(floods.length > 0 || near.unplaced > 0) && (
+            <Text size="xs" c="dimmed">
+              Fora desta lista: os encerrados
+              {near.unplaced ? ` e ${unplacedText(near.unplaced)}` : ""}.
+            </Text>
+          )}
           <Title order={2} size="h6">
             Estações mais próximas
           </Title>
