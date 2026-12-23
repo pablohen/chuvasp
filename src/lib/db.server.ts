@@ -14,7 +14,7 @@ function connect(): Promise<MongoClient> {
   const client = new MongoClient(uri, {
     appName: "chuvasp",
     maxPoolSize: 10,
-    // Fail well within the 30 s function limit when the cluster is
+    // Fail well within the 60 s function limit when the cluster is
     // unreachable.
     serverSelectionTimeoutMS: 5_000,
     ignoreUndefined: true,
@@ -32,7 +32,7 @@ export async function getDb(): Promise<Db> {
   return client.db(process.env.MONGODB_DB ?? "chuvasp");
 }
 
-/** Closes the shared client (scripts). */
+/** Closes the shared client (tests). */
 export async function closeDb(): Promise<void> {
   const pending = globalForMongo.__mongoClient;
   globalForMongo.__mongoClient = undefined;
