@@ -1,4 +1,5 @@
 import type { Db } from "mongodb";
+import { loadFloods } from "~/features/floods/collect.server";
 import type { LevelDoc } from "~/features/levels/collect.server";
 import { loadWarnings } from "~/features/warnings/collect.server";
 import type { SnapshotDoc, SourceDoc, StationDoc } from "./collect.server";
@@ -15,13 +16,15 @@ const statusOf = (source: SourceDoc | undefined): SourceStatus => ({
 /** Everything the map shows, for GET /api/now. */
 export async function buildNow(db: Db, now: Date): Promise<NowResponse> {
   const recent = { lastAt: { $gte: new Date(now.getTime() - KEEP_SILENT_MS) } };
-  const [snapshot, stations, levels, warnings, sourceDocs] = await Promise.all([
-    db.collection<SnapshotDoc>("snapshots").findOne({}, { sort: { at: -1 } }),
-    db.collection<StationDoc>("stations").find(recent).toArray(),
-    db.collection<LevelDoc>("levels").find(recent).toArray(),
-    loadWarnings(db),
-    db.collection<SourceDoc>("sources").find().toArray(),
-  ]);
+  const [snapshot, stations, levels, warnings, floods, sourceDocs] =
+    await Promise.all([
+      db.collection<SnapshotDoc>("snapshots").findOne({}, { sort: { at: -1 } }),
+      db.collection<StationDoc>("stations").find(recent).toArray(),
+      db.collection<LevelDoc>("levels").find(recent).toArray(),
+      loadWarnings(db),
+      loadFloods(db, now),
+      db.collection<SourceDoc>("sources").find().toArray(),
+    ]);
   const readings = new Map(snapshot?.readings.map((r) => [r.id, r]));
   const sources = new Map(sourceDocs.map((s) => [s._id, s]));
   return {
@@ -50,5 +53,6 @@ export async function buildNow(db: Db, now: Date): Promise<NowResponse> {
       })),
     },
     warnings,
+    floods,
   };
 }

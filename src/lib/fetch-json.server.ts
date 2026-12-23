@@ -9,13 +9,17 @@ export async function fetchJson(
   return withRetry(url, label, fetcher, (res) => res.json());
 }
 
-/** A public source's page, with one retry. Errors start with `label`. */
+/**
+ * A public source's page, with one retry unless `attempts` is 1. Errors start
+ * with `label`.
+ */
 export async function fetchText(
   url: string,
   label: string,
   fetcher: typeof fetch = fetch,
+  attempts: 1 | 2 = 2,
 ): Promise<string> {
-  return withRetry(url, label, fetcher, (res) => res.text());
+  return withRetry(url, label, fetcher, (res) => res.text(), attempts);
 }
 
 async function withRetry<T>(
@@ -23,6 +27,7 @@ async function withRetry<T>(
   label: string,
   fetcher: typeof fetch,
   read: (res: Response) => Promise<T>,
+  attempts: 1 | 2 = 2,
 ): Promise<T> {
   const attempt = async () => {
     try {
@@ -36,6 +41,7 @@ async function withRetry<T>(
       throw new Error(`${label}: ${reason}`, { cause });
     }
   };
+  if (attempts === 1) return attempt();
   try {
     return await attempt();
   } catch {

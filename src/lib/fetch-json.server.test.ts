@@ -47,6 +47,14 @@ describe("fetchText", () => {
     expect(calls).toHaveLength(2);
   });
 
+  it("can be told not to try again", async () => {
+    const { fetcher, calls } = answering(500);
+    await expect(fetchText("http://x.test/", "X", fetcher, 1)).rejects.toThrow(
+      /^X: HTTP 500$/,
+    );
+    expect(calls).toHaveLength(1);
+  });
+
   it("names the source when the request itself fails", async () => {
     const fetcher = (async () => {
       throw new Error("connection reset");

@@ -54,6 +54,35 @@ export const WarningSchema = z.object({
 });
 export type Warning = z.infer<typeof WarningSchema>;
 
+const PointSchema = z.tuple([z.number(), z.number()]);
+
+/** A flooded street, as CGE wrote it. */
+export const FloodSchema = z.object({
+  id: z.string(),
+  /** "2026-12-16", in Brasília. */
+  day: z.iso.date(),
+  zone: z.string(),
+  district: z.string(),
+  street: z.string(),
+  direction: z.string().nullable(),
+  reference: z.string().nullable(),
+  startsAt: z.iso.datetime(),
+  endsAt: z.iso.datetime().nullable(),
+  /** CGE's "ativo", which it may never clear: see `floodPhase`. */
+  open: z.boolean(),
+  passable: z.boolean(),
+  /** Longitude first. "street" is somewhere along those lines. */
+  place: z.discriminatedUnion("precision", [
+    z.object({ precision: z.literal("intersection"), at: PointSchema }),
+    z.object({
+      precision: z.literal("street"),
+      lines: z.array(z.array(PointSchema)),
+    }),
+    z.object({ precision: z.literal("none") }),
+  ]),
+});
+export type Flood = z.infer<typeof FloodSchema>;
+
 export const SourceStatusSchema = z.object({
   lastSuccessAt: z.iso.datetime().nullable(),
   failing: z.boolean(),
@@ -101,6 +130,10 @@ export const NowResponseSchema = z.object({
       cemaden: SourceStatusSchema,
       items: z.array(WarningSchema),
     })
+    .optional(),
+  /** Today's, and yesterday's still active. */
+  floods: z
+    .object({ status: SourceStatusSchema, items: z.array(FloodSchema) })
     .optional(),
 });
 export type NowResponse = z.infer<typeof NowResponseSchema>;

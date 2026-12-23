@@ -31,7 +31,7 @@ export type StationDoc = {
 };
 
 export type SourceDoc = {
-  _id: "rain" | "levels" | "inmet" | "cemaden";
+  _id: "rain" | "levels" | "inmet" | "cemaden" | "floods";
   lastAttemptAt: Date;
   lastSuccessAt: Date | null;
   lastError: string | null;
