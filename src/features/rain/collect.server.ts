@@ -1,4 +1,5 @@
 import type { Db } from "mongodb";
+import { fetchJson } from "~/lib/fetch-json.server";
 import { parseRain, rainUrl, type StationReading } from "./sibh";
 import type { RainWindow } from "./windows";
 
@@ -30,7 +31,7 @@ export type StationDoc = {
 };
 
 export type SourceDoc = {
-  _id: "rain";
+  _id: "rain" | "levels" | "inmet" | "cemaden";
   lastAttemptAt: Date;
   lastSuccessAt: Date | null;
   lastError: string | null;
@@ -39,27 +40,35 @@ export type SourceDoc = {
 const HOUR_MS = 3600_000;
 const SLOT_MS = 15 * 60_000;
 const SNAPSHOT_TTL_SECONDS = 7 * 24 * 3600;
-const TIMEOUT_MS = 20_000;
 
 const slotId = (at: Date) =>
   `${new Date(Math.floor(at.getTime() / SLOT_MS) * SLOT_MS).toISOString().slice(0, 16)}Z`;
 
-async function fetchWindow(
-  hours: RainWindow,
-  fetcher: typeof fetch,
-): Promise<unknown> {
-  const attempt = async () => {
-    const res = await fetcher(rainUrl(hours), {
-      signal: AbortSignal.timeout(TIMEOUT_MS),
-    });
-    if (!res.ok) throw new Error(`SIBH ${hours} h: HTTP ${res.status}`);
-    return res.json();
-  };
-  try {
-    return await attempt();
-  } catch {
-    return attempt();
+/** Records a source's latest attempt; `error` is null when it worked. */
+export async function recordSource(
+  db: Db,
+  id: SourceDoc["_id"],
+  now: Date,
+  error: unknown,
+): Promise<void> {
+  const sources = db.collection<SourceDoc>("sources");
+  if (error === null) {
+    await sources.updateOne(
+      { _id: id },
+      { $set: { lastAttemptAt: now, lastSuccessAt: now, lastError: null } },
+      { upsert: true },
+    );
+    return;
   }
+  const message = error instanceof Error ? error.message : String(error);
+  await sources.updateOne(
+    { _id: id },
+    {
+      $set: { lastAttemptAt: now, lastError: message.slice(0, 200) },
+      $setOnInsert: { lastSuccessAt: null },
+    },
+    { upsert: true },
+  );
 }
 
 /**
@@ -96,26 +105,19 @@ export async function collectRain(
   now: Date,
   fetcher: typeof fetch = fetch,
 ): Promise<{ ok: boolean; stations: number }> {
-  const sources = db.collection<SourceDoc>("sources");
+  const fetchWindow = (hours: RainWindow) =>
+    fetchJson(rainUrl(hours), `SIBH ${hours} h`, fetcher);
   let parsed: StationReading[];
   try {
     const [h1, h6, h24] = await Promise.all([
-      fetchWindow(1, fetcher),
-      fetchWindow(6, fetcher),
-      fetchWindow(24, fetcher),
+      fetchWindow(1),
+      fetchWindow(6),
+      fetchWindow(24),
     ]);
     parsed = parseRain({ 1: h1, 6: h6, 24: h24 });
   } catch (err) {
     console.error("rain collection failed:", err);
-    const message = err instanceof Error ? err.message : String(err);
-    await sources.updateOne(
-      { _id: "rain" },
-      {
-        $set: { lastAttemptAt: now, lastError: message.slice(0, 200) },
-        $setOnInsert: { lastSuccessAt: null },
-      },
-      { upsert: true },
-    );
+    await recordSource(db, "rain", now, err);
     return { ok: false, stations: 0 };
   }
 
@@ -148,10 +150,6 @@ export async function collectRain(
     },
     { upsert: true },
   );
-  await sources.updateOne(
-    { _id: "rain" },
-    { $set: { lastAttemptAt: now, lastSuccessAt: now, lastError: null } },
-    { upsert: true },
-  );
+  await recordSource(db, "rain", now, null);
   return { ok: true, stations: stations.length };
 }

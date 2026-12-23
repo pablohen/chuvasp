@@ -1,0 +1,31 @@
+import { describe, expect, it } from "bun:test";
+import { fetchJson } from "./fetch-json.server";
+
+/** Answers with each status in turn, then 200. */
+function answering(...statuses: number[]) {
+  const calls: string[] = [];
+  const fetcher = (async (url: string) => {
+    calls.push(url);
+    const status = statuses.shift() ?? 200;
+    return Response.json({ status }, { status });
+  }) as unknown as typeof fetch;
+  return { fetcher, calls };
+}
+
+describe("fetchJson", () => {
+  it("tries once more after an error", async () => {
+    const { fetcher, calls } = answering(500);
+    expect(await fetchJson("http://x.test/", "X", fetcher)).toEqual({
+      status: 200,
+    });
+    expect(calls).toHaveLength(2);
+  });
+
+  it("names the source when both attempts fail", async () => {
+    const { fetcher, calls } = answering(500, 500);
+    await expect(fetchJson("http://x.test/", "X", fetcher)).rejects.toThrow(
+      "X: HTTP 500",
+    );
+    expect(calls).toHaveLength(2);
+  });
+});
