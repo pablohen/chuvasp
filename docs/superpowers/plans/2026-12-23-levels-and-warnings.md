@@ -46,7 +46,7 @@ Everything in `AGENTS.md` applies. In particular:
 1. **Weather unrelated to rain is hidden.** Today's INMET list has a "Grande Perigo" heat wave. The app hides a short list of events (heat, cold, frost, low humidity) and shows everything else, so an unfamiliar event is never dropped silently.
 2. **River levels are off by default**, behind a switch.
 3. **A warning's area is drawn only when you choose it.** Most cover all 39 municipalities and would tint the whole map.
-4. **CEMADEN alerts show when ChuvaSP first saw them**, because the feed's own time has no timezone.
+4. **CEMADEN alert times are read as Brasília time.** The feed doesn't label them, but in 337 archived copies no alert is ever less than 3 hours old when read as UTC, and one was fetched 37 seconds after its creation when read as UTC-3.
 5. **Search covers stations and municipalities**, not streets or addresses.
 
 ## Review Focus
@@ -186,8 +186,8 @@ WarningList(props: { warnings: NonNullable<NowResponse["warnings"]>; nowMs: numb
 
 **CEMADEN rules:**
 
-- Keep `status === 1` in metro municipalities. Id is `cemaden:<cod_alerta>`. The feed gives no end, so `startsAt` and `endsAt` are null.
-- `evento` arrives as "Movimentos de Massa - Moderado": the event is the part before " - ".
+- Keep `status === 1` in metro municipalities. Id is `cemaden:<cod_alerta>`. `startsAt` is `datahoracriacao`, `YYYY-MM-DD HH:mm:ss.SSS` in UTC-3. The feed gives no end, so `endsAt` is null.
+- `evento` arrives as "Movimentos de Massa - Moderado": the event is the part before " - ". The other type seen is "Risco Hidrológico".
 - Severity: `Moderado` 1, `Alto` 2, `Muito Alto` 3; unknown as above.
 - Throw when `atualizado` is missing, unreadable, or more than 3 hours from `now`.
 
