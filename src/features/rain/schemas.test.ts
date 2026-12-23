@@ -4,6 +4,7 @@ import {
   type Flood,
   type NowResponse,
   NowResponseSchema,
+  type RainSearch,
   RainSearchSchema,
 } from "./schemas";
 
@@ -205,6 +206,17 @@ describe("RainSearchSchema", () => {
     expect(
       RainSearchSchema.parse({ levels: true, warning: "inmet:1" }),
     ).toEqual({ levels: true, warning: "inmet:1" });
+  });
+
+  it("reads the chosen flood and the hidden flood layer", () => {
+    const search = { flood: "2026-12-16|R A|AMBOS|null|17:00", floods: false };
+    expect(RainSearchSchema.parse(search)).toEqual(search as RainSearch);
+  });
+
+  it("shows floods unless the link hides them", () => {
+    for (const floods of [undefined, true, "false", 0])
+      expect(RainSearchSchema.parse({ floods }).floods).toBeUndefined();
+    expect(RainSearchSchema.parse({ flood: 7 }).flood).toBeUndefined();
   });
 
   it("ignores invalid values", () => {

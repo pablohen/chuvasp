@@ -5,6 +5,7 @@ import {
   type CircleLayerSpecification,
   type ExpressionSpecification,
   type GeoJSONSource,
+  type LineLayerSpecification,
   Map as MapLibreMap,
   Marker,
   NavigationControl,
@@ -17,6 +18,8 @@ import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?url";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { shortMoment } from "~/lib/dates";
 import { autoHideAttribution } from "~/lib/map-attribution";
+import { toFloodFeatures } from "~/features/floods/components/floods";
+import { drawFloodIcon, FLOOD_ICONS } from "~/features/floods/icons";
 import {
   drawLevelIcon,
   type LevelIcon,
@@ -24,6 +27,7 @@ import {
 } from "~/features/levels/icons";
 import { NO_RISK_JUDGEMENT, trendText } from "~/features/levels/text";
 import {
+  FLOOD_COLOR,
   HALO,
   LEVEL_COLOR,
   NEUTRAL,
@@ -32,7 +36,7 @@ import {
   WARNING_COLORS,
 } from "../bands";
 import metroCities from "../metro-cities.json";
-import type { LevelStation, Station, Warning } from "../schemas";
+import type { Flood, LevelStation, Station, Warning } from "../schemas";
 import { type Band, bandOf, rainOf, shortName } from "../view";
 import type { RainWindow } from "../windows";
 import { MapNotice } from "./MapNotice";
@@ -66,6 +70,9 @@ const SOURCE = "stations";
 const LAYER = "stations";
 const LEVELS = "levels";
 const WARNING = "warning";
+const FLOODS = "floods";
+const FLOOD_LINE = "floods-line";
+const FLOOD_HIT = "floods-hit";
 const STATION_ZOOM = 12;
 /** How far from a dot a tap still counts: dry ones are 8 px wide. */
 const TAP_PX = 14;
@@ -75,6 +82,12 @@ const LEVEL_SHIFT_PX = 18;
 const LEVEL_SIZES = [
   [8, 0.6],
   [13, 1.1],
+] as const;
+
+/** The same for flood squares; the chosen one is larger. */
+const FLOOD_SIZES = [
+  [8, 0.6],
+  [13, 1],
 ] as const;
 
 function levelShift(zoom: number): number {
@@ -201,6 +214,7 @@ function addLayers(
     features: ReturnType<typeof toFeatures>;
     levelFeatures: ReturnType<typeof toLevelFeatures>;
     area: ReturnType<typeof toArea>;
+    floodFeatures: ReturnType<typeof toFloodFeatures>;
   },
 ) {
   const [mild, high, extreme] = WARNING_COLORS[scheme];
@@ -262,6 +276,91 @@ function addLayers(
       "icon-ignore-placement": true,
       "symbol-sort-key": ["get", "moving"],
     },
+  });
+  addFloods(map, scheme, data.floodFeatures);
+}
+
+/**
+ * Floods, above everything else: the most urgent. A line means "somewhere on
+ * this street", so it never gets a square.
+ */
+function addFloods(
+  map: MapLibreMap,
+  scheme: Scheme,
+  data: ReturnType<typeof toFloodFeatures>,
+) {
+  const chosen = (yes: number, no: number): ExpressionSpecification => [
+    "case",
+    ["get", "chosen"],
+    yes,
+    no,
+  ];
+  const fainter: ExpressionSpecification = [
+    "match",
+    ["get", "icon"],
+    "ended",
+    0.6,
+    1,
+  ];
+  const line: Omit<LineLayerSpecification, "id"> = {
+    type: "line",
+    source: FLOODS,
+    filter: ["!=", ["geometry-type"], "Point"],
+    layout: { "line-sort-key": ["get", "order"], "line-join": "round" },
+  };
+  map.addSource(FLOODS, { type: "geojson", data });
+  map.addLayer({
+    ...line,
+    id: `${FLOOD_LINE}-halo`,
+    paint: {
+      "line-color": HALO[scheme],
+      "line-width": chosen(10, 7),
+      "line-opacity": 0.8,
+    },
+  });
+  map.addLayer({
+    ...line,
+    id: FLOOD_LINE,
+    paint: {
+      "line-color": FLOOD_COLOR[scheme],
+      "line-width": chosen(6, 4),
+      "line-dasharray": [2, 1],
+      "line-opacity": fainter,
+    },
+  });
+  // Invisible, and wide enough for a finger.
+  map.addLayer({
+    ...line,
+    id: FLOOD_HIT,
+    paint: { "line-width": 2 * TAP_PX, "line-opacity": 0 },
+  });
+  for (const icon of FLOOD_ICONS)
+    map.addImage(
+      `flood-${icon}`,
+      drawFloodIcon(icon, FLOOD_COLOR[scheme], HALO[scheme]),
+      { pixelRatio: 2 },
+    );
+  map.addLayer({
+    id: FLOODS,
+    type: "symbol",
+    source: FLOODS,
+    filter: ["==", ["geometry-type"], "Point"],
+    layout: {
+      "icon-image": ["concat", "flood-", ["get", "icon"]],
+      "icon-size": [
+        "interpolate",
+        ["linear"],
+        ["zoom"],
+        ...FLOOD_SIZES.flatMap(([zoom, size]) => [
+          zoom,
+          chosen(size * 1.4, size),
+        ]),
+      ] as unknown as ExpressionSpecification,
+      "icon-allow-overlap": true,
+      "icon-ignore-placement": true,
+      "symbol-sort-key": ["get", "order"],
+    },
+    paint: { "icon-opacity": fainter },
   });
 }
 
@@ -330,10 +429,18 @@ type MapProps = {
   levels: LevelStation[];
   selected: Station | LevelStation | undefined;
   onSelect: (id: string | undefined) => void;
+  floods: Flood[];
+  selectedFlood: string | undefined;
+  onSelectFlood: (id: string) => void;
+  nowMs: number;
   /** The warning whose area is drawn. */
   warning: Warning | undefined;
   /** An area to show; `nonce` changes on every request. */
-  focus: { bounds: [number, number, number, number]; nonce: number } | null;
+  focus: {
+    bounds: [number, number, number, number];
+    nonce: number;
+    maxZoom?: number;
+  } | null;
   /** The visitor's position; `nonce` changes on every request. */
   visitor: { lat: number; lon: number; nonce: number } | null;
 };
@@ -345,6 +452,10 @@ export default function RainMap({
   levels,
   selected,
   onSelect,
+  floods,
+  selectedFlood,
+  onSelectFlood,
+  nowMs,
   warning,
   focus,
   visitor,
@@ -368,9 +479,22 @@ export default function RainMap({
   );
   const levelFeatures = useMemo(() => toLevelFeatures(levels), [levels]);
   const area = useMemo(() => toArea(warning), [warning]);
+  const floodFeatures = useMemo(
+    () => toFloodFeatures(floods, selectedFlood, nowMs),
+    [floods, selectedFlood, nowMs],
+  );
+  const now = {
+    features,
+    levelFeatures,
+    area,
+    floodFeatures,
+    onSelect,
+    onSelectFlood,
+    selected,
+  };
   // The latest props, for handlers registered once.
-  const latest = useRef({ features, levelFeatures, area, onSelect, selected });
-  latest.current = { features, levelFeatures, area, onSelect, selected };
+  const latest = useRef(now);
+  latest.current = now;
 
   useEffect(() => {
     if (!containerRef.current) return;
@@ -383,7 +507,7 @@ export default function RainMap({
       attributionControl: {
         compact: true,
         customAttribution:
-          'Chuva e rios: <a href="https://cth.daee.sp.gov.br/sibh/" target="_blank" rel="noreferrer">SIBH / SP Águas</a>',
+          'Chuva e rios: <a href="https://cth.daee.sp.gov.br/sibh/" target="_blank" rel="noreferrer">SIBH / SP Águas</a> | Alagamentos: <a href="https://www.cgesp.org/" target="_blank" rel="noreferrer">CGE</a>, em ruas do <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap</a>',
       },
       locale: {
         "NavigationControl.ZoomIn": "Aproximar",
@@ -415,26 +539,46 @@ export default function RainMap({
     });
     map.on("click", ({ point }) => {
       if (!map.getLayer(LAYER)) return;
-      const at = (box: Parameters<typeof map.queryRenderedFeatures>[0]) =>
-        map.queryRenderedFeatures(box, { layers: [LEVELS, LAYER] });
-      // The topmost dot under the pointer, else the closest one in reach.
-      const distance = (f: ReturnType<typeof at>[number]) => {
+      const at = (
+        box: Parameters<typeof map.queryRenderedFeatures>[0],
+        ...layers: string[]
+      ) => map.queryRenderedFeatures(box, { layers });
+      type Hit = ReturnType<typeof at>[number];
+      const distance = (f: Hit) => {
         const drawn = map.project(
           (f.geometry as Point).coordinates as [number, number],
         );
         if (f.layer.id === LEVELS) drawn.x += levelShift(map.getZoom());
         return drawn.dist(point);
       };
+      const closest = (...layers: string[]) =>
+        at(
+          [
+            [point.x - TAP_PX, point.y - TAP_PX],
+            [point.x + TAP_PX, point.y + TAP_PX],
+          ],
+          ...layers,
+        ).sort((a, b) => distance(a) - distance(b) || byOrder(a, b))[0];
+      // Several floods can share a corner, and the query doesn't return the
+      // one drawn on top first.
+      const byOrder = (a: Hit, b: Hit) =>
+        Number(b.properties.order ?? 0) - Number(a.properties.order ?? 0);
+      const topFlood = (layer: string) => at(point, layer).sort(byOrder)[0];
+      // The mark under the pointer, else the closest one in reach; floods
+      // first.
       const hit =
-        at(point)[0] ??
-        at([
-          [point.x - TAP_PX, point.y - TAP_PX],
-          [point.x + TAP_PX, point.y + TAP_PX],
-        ]).sort((a, b) => distance(a) - distance(b))[0];
-      const id = hit?.properties.id;
-      if (id !== undefined) latest.current.onSelect(String(id));
+        topFlood(FLOODS) ??
+        topFlood(FLOOD_LINE) ??
+        at(point, LEVELS, LAYER)[0] ??
+        closest(FLOODS) ??
+        topFlood(FLOOD_HIT) ??
+        closest(LEVELS, LAYER);
+      if (!hit) return;
+      const id = String(hit.properties.id);
+      if (hit.source === FLOODS) latest.current.onSelectFlood(id);
+      else latest.current.onSelect(id);
     });
-    for (const layer of [LAYER, LEVELS]) {
+    for (const layer of [LAYER, LEVELS, FLOODS, FLOOD_HIT]) {
       map.on("mouseenter", layer, () => {
         map.getCanvas().style.cursor = "pointer";
       });
@@ -460,6 +604,11 @@ export default function RainMap({
     set(WARNING, area);
   }, [ready, features, levelFeatures, area]);
 
+  useEffect(() => {
+    if (ready)
+      mapRef.current?.getSource<GeoJSONSource>(FLOODS)?.setData(floodFeatures);
+  }, [ready, floodFeatures]);
+
   // The theme changed: swap the basemap. "style.load" adds our layers again,
   // so the swap must not be a diff, which wouldn't fire it.
   useEffect(() => {
@@ -479,7 +628,7 @@ export default function RainMap({
       padding: panelPadding(map.getContainer()),
       // easeTo leaves its padding on the map; without this they add up.
       absolutePadding: true,
-      maxZoom: STATION_ZOOM,
+      maxZoom: focus.maxZoom ?? STATION_ZOOM,
       duration: 800,
     });
   }, [ready, focus]);
@@ -553,7 +702,7 @@ export default function RainMap({
       <section
         ref={containerRef}
         style={{ position: "absolute", inset: 0 }}
-        aria-label="Mapa da chuva e dos rios"
+        aria-label="Mapa da chuva, dos rios e dos alagamentos"
       />
       {plain && (
         <MapNotice>

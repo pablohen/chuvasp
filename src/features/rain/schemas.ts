@@ -155,5 +155,8 @@ export const RainSearchSchema = z.object({
     .catch(undefined),
   levels: z.literal(true).optional().catch(undefined),
   warning: z.string().optional().catch(undefined),
+  flood: z.string().optional().catch(undefined),
+  /** Floods are shown unless this hides them. */
+  floods: z.literal(false).optional().catch(undefined),
 });
 export type RainSearch = z.infer<typeof RainSearchSchema>;

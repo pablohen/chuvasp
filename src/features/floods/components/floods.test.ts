@@ -1,0 +1,108 @@
+import { describe, expect, it } from "bun:test";
+import type { Flood } from "~/features/rain/schemas";
+import { floodBounds, groupFloods, toFloodFeatures } from "./floods";
+
+const NOW = Date.parse("2026-12-16T21:00:00Z");
+const at = (hoursAgo: number) =>
+  new Date(NOW - hoursAgo * 3600_000).toISOString();
+const flood = (id: string, rest: Partial<Flood> = {}): Flood => ({
+  id,
+  day: "2026-12-16",
+  zone: "Zona Norte",
+  district: "Casa Verde",
+  street: "R SAMARITA",
+  direction: null,
+  reference: null,
+  startsAt: at(2),
+  endsAt: null,
+  open: true,
+  passable: false,
+  place: { precision: "intersection", at: [-46.6, -23.5] },
+  ...rest,
+});
+const street: Flood["place"] = {
+  precision: "street",
+  lines: [
+    [
+      [-46.7, -23.5],
+      [-46.6, -23.6],
+    ],
+    [
+      [-46.65, -23.4],
+      [-46.62, -23.45],
+    ],
+  ],
+};
+const ids = (floods: Flood[]) => floods.map((f) => f.id);
+
+describe("groupFloods", () => {
+  it("puts impassable floods first, then the latest", () => {
+    const groups = groupFloods(
+      [
+        flood("ended", { open: false, endsAt: at(1) }),
+        flood("passable", { passable: true, startsAt: at(0.5) }),
+        flood("old", { startsAt: at(3) }),
+        flood("unknown", { open: false }),
+        flood("new", { startsAt: at(1) }),
+        flood("just ended", { open: false, endsAt: at(0.1) }),
+      ],
+      NOW,
+    );
+    expect(ids(groups.active)).toEqual(["new", "old", "passable"]);
+    expect(ids(groups.unknown)).toEqual(["unknown"]);
+    expect(ids(groups.ended)).toEqual(["just ended", "ended"]);
+  });
+
+  it("keeps only yesterday's active floods, as the server does", () => {
+    // An old response, still open after midnight in Brasília.
+    const midnight = Date.parse("2026-12-17T03:10:00Z");
+    const groups = groupFloods(
+      [
+        flood("active"),
+        flood("ended", { open: false, endsAt: at(1) }),
+        flood("unknown", { open: false }),
+      ],
+      midnight,
+    );
+    expect(ids(groups.active)).toEqual(["active"]);
+    expect(groups.unknown).toEqual([]);
+    expect(groups.ended).toEqual([]);
+  });
+});
+
+describe("toFloodFeatures", () => {
+  it("draws a point or lines, and leaves out what has no place", () => {
+    const { features } = toFloodFeatures(
+      [
+        flood("point"),
+        flood("street", { place: street, passable: true }),
+        flood("none", { place: { precision: "none" } }),
+        flood("ended", { open: false, endsAt: at(1) }),
+        flood("unknown", { open: false }),
+      ],
+      "street",
+      NOW,
+    );
+    expect(features.map((f) => [f.geometry.type, f.properties])).toEqual([
+      ["Point", { id: "point", icon: "impassable", order: 3, chosen: false }],
+      [
+        "MultiLineString",
+        { id: "street", icon: "passable", order: 4, chosen: true },
+      ],
+      ["Point", { id: "ended", icon: "ended", order: 0, chosen: false }],
+      ["Point", { id: "unknown", icon: "unknown", order: 1, chosen: false }],
+    ]);
+  });
+});
+
+describe("floodBounds", () => {
+  it("covers every line of a street, and nothing without a place", () => {
+    expect(floodBounds(flood("street", { place: street }))).toEqual([
+      -46.7, -23.6, -46.6, -23.4,
+    ]);
+    expect(floodBounds(flood("point"))).toEqual([-46.6, -23.5, -46.6, -23.5]);
+    expect(
+      floodBounds(flood("none", { place: { precision: "none" } })),
+    ).toBeNull();
+  });
+});

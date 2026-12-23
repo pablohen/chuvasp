@@ -1,6 +1,8 @@
-import { Button, Stack, Text, VisuallyHidden } from "@mantine/core";
+import { Button, Stack, Text, Title, VisuallyHidden } from "@mantine/core";
 import { CrosshairIcon } from "@phosphor-icons/react";
 import { useState } from "react";
+import { FloodRow } from "~/features/floods/components/FloodRow";
+import { unplacedText } from "~/features/floods/text";
 import type { NearMeResult, Position } from "../near-me";
 import type { Station } from "../schemas";
 import { shortName } from "../view";
@@ -18,12 +20,21 @@ export function NearMe({
   valueOf,
   selected,
   onSelect,
+  nowMs,
+  floodNote,
+  selectedFlood,
+  onSelectFlood,
 }: {
   result: NearMeResult | null;
   onPosition: (position: Position) => void;
   valueOf: (station: Station) => string;
   selected: string | undefined;
   onSelect: (id: string) => void;
+  nowMs: number;
+  /** Why the floods can't be trusted right now, if so. */
+  floodNote: string | null;
+  selectedFlood: string | undefined;
+  onSelectFlood: (id: string | undefined) => void;
 }) {
   const [locating, setLocating] = useState(false);
   const locate = () => {
@@ -39,7 +50,14 @@ export function NearMe({
       { timeout: 10_000, maximumAge: 60_000 },
     );
   };
-  const closest = result?.kind === "ok" ? result.stations[0] : undefined;
+  const near = result?.kind === "ok" ? result : undefined;
+  const closest = near?.stations[0];
+  const floods = near?.floods ?? [];
+  const closestFlood = floods[0];
+  const hasFloods = floods.length > 0 || Boolean(near?.unplaced);
+  // Somewhere along a street: this is the least it can be.
+  const floodDistance = ({ flood, km }: (typeof floods)[number]) =>
+    `a ${KM.format(km)} km${flood.place.precision === "street" ? " ou mais" : ""}`;
   return (
     <Stack gap={6}>
       <Button
@@ -59,13 +77,53 @@ export function NearMe({
             Estação mais próxima:{" "}
             {shortName(closest.station.name, closest.station.city)}, a{" "}
             {KM.format(closest.km)} km.
+            {closestFlood &&
+              ` Alagamento mais próximo: ${closestFlood.flood.street}, ${floodDistance(closestFlood)}.`}
           </VisuallyHidden>
         )}
       </div>
-      {result?.kind === "ok" && (
+      {hasFloods && (
+        <Stack gap={4}>
+          <Title order={2} size="h6">
+            Alagamentos mais próximos
+          </Title>
+          {floodNote && (
+            <Text size="xs" fw={600}>
+              {floodNote}
+            </Text>
+          )}
+          <Stack
+            component="ul"
+            gap={0}
+            m={0}
+            p={0}
+            aria-label="Alagamentos mais próximos"
+          >
+            {floods.map((row) => (
+              <li key={row.flood.id} style={{ listStyle: "none" }}>
+                <FloodRow
+                  flood={row.flood}
+                  nowMs={nowMs}
+                  selected={row.flood.id === selectedFlood}
+                  onSelect={onSelectFlood}
+                  distance={floodDistance(row)}
+                />
+              </li>
+            ))}
+          </Stack>
+          <Text size="xs" c="dimmed">
+            Fora desta lista: os encerrados
+            {near?.unplaced ? ` e ${unplacedText(near.unplaced)}` : ""}.
+          </Text>
+          <Title order={2} size="h6">
+            Estações mais próximas
+          </Title>
+        </Stack>
+      )}
+      {near && (
         <StationList
           label="Estações mais próximas"
-          rows={result.stations.map(({ station, km }) => ({
+          rows={near.stations.map(({ station, km }) => ({
             station,
             value: valueOf(station),
             detail: `a ${KM.format(km)} km`,

@@ -34,6 +34,15 @@ export const LEVEL_COLOR: Record<Scheme, string> = {
   light: "#8f5200",
   dark: "#c98a1b",
 };
+/**
+ * Floods: one colour, since the shape tells the state. Against every other
+ * colour here, the validator's worst separation is 8.4 in light and 8.1 in
+ * dark (both from rain band 3 or 2, the target being 8).
+ */
+export const FLOOD_COLOR: Record<Scheme, string> = {
+  light: "#7800ff",
+  dark: "#c300ff",
+};
 /** Warnings, mildest first, after INMET's yellow, orange and red. Always with a
  * word: the validator accepts their separation, not their lightness range. */
 export const WARNING_COLORS: Record<Scheme, readonly [string, string, string]> =

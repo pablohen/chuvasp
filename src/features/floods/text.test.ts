@@ -1,0 +1,146 @@
+import { describe, expect, it } from "bun:test";
+import type { Flood } from "~/features/rain/schemas";
+import {
+  floodStatus,
+  floodsProblem,
+  noFloodsText,
+  startText,
+  unplacedText,
+  whereText,
+} from "./text";
+
+const NOW = Date.parse("2026-12-16T21:00:00Z"); // 18:00 in Brasília
+const ago = (minutes: number) => new Date(NOW - minutes * 60_000).toISOString();
+const flood: Flood = {
+  id: "2026-12-16|R SAMARITA|AMBOS|AV NSRA DO O|17:00",
+  day: "2026-12-16",
+  zone: "Zona Norte",
+  district: "Casa Verde",
+  street: "R SAMARITA",
+  direction: "AMBOS",
+  reference: "AV NSRA DO O",
+  startsAt: ago(60),
+  endsAt: null,
+  open: true,
+  passable: false,
+  place: { precision: "none" },
+};
+const ended = { open: false, endsAt: "2026-12-16T20:16:00.000Z" };
+
+describe("floodStatus", () => {
+  it("says whether an active flood can be passed", () => {
+    expect(floodStatus(flood, NOW)).toBe("Ativo · intransitável");
+    expect(floodStatus({ ...flood, passable: true }, NOW)).toBe(
+      "Ativo · transitável",
+    );
+  });
+
+  it("gives the end in Brasília time, with the day when it isn't today", () => {
+    expect(floodStatus({ ...flood, ...ended }, NOW)).toBe("Encerrado às 17:16");
+    expect(floodStatus({ ...flood, ...ended }, NOW + 24 * 3600_000)).toBe(
+      "Encerrado em 16 de dez., 17:16",
+    );
+  });
+
+  it("never calls a flood active or ended when nobody knows", () => {
+    expect(floodStatus({ ...flood, open: false }, NOW)).toBe(
+      "Sem horário de fim informado",
+    );
+    expect(floodStatus({ ...flood, startsAt: ago(25 * 60) }, NOW)).toBe(
+      "Sem horário de fim informado",
+    );
+  });
+});
+
+describe("startText", () => {
+  it("gives the start in Brasília time, with the day when it isn't today", () => {
+    expect(startText(flood, NOW)).toBe("Início às 17:00");
+    expect(startText({ ...flood, startsAt: ago(20 * 60) }, NOW)).toBe(
+      "Início em 15 de dez., 22:00",
+    );
+  });
+});
+
+describe("whereText", () => {
+  it("leaves out what CGE didn't say", () => {
+    expect(whereText(flood)).toBe("Referência: AV NSRA DO O · Sentido: AMBOS");
+    expect(whereText({ ...flood, direction: null })).toBe(
+      "Referência: AV NSRA DO O",
+    );
+    expect(whereText({ ...flood, direction: null, reference: null })).toBe("");
+  });
+});
+
+describe("unplacedText", () => {
+  it("counts the floods the map can't show", () => {
+    expect(unplacedText(1)).toBe("1 alagamento sem local no mapa");
+    expect(unplacedText(2)).toBe("2 alagamentos sem local no mapa");
+  });
+});
+
+describe("floodsProblem", () => {
+  it("says nothing after a recent read", () => {
+    expect(
+      floodsProblem({ failing: false, lastSuccessAt: ago(44) }, NOW),
+    ).toBeNull();
+  });
+
+  it("says when CGE was never read", () => {
+    for (const failing of [true, false])
+      expect(floodsProblem({ failing, lastSuccessAt: null }, NOW)).toBe(
+        "Não foi possível consultar o CGE agora.",
+      );
+  });
+
+  it("gives the age of failing or old data", () => {
+    expect(floodsProblem({ failing: true, lastSuccessAt: ago(40) }, NOW)).toBe(
+      "Alagamentos desatualizados: última consulta há 40 min.",
+    );
+    expect(floodsProblem({ failing: false, lastSuccessAt: ago(60) }, NOW)).toBe(
+      "Alagamentos desatualizados: última consulta há 1 h.",
+    );
+  });
+});
+
+describe("noFloodsText", () => {
+  const ok = { failing: false, lastSuccessAt: ago(5) };
+  const NONE = "Nenhum alagamento registrado pelo CGE hoje.";
+
+  it("says there are none after a recent read of today", () => {
+    expect(noFloodsText(ok, [], NOW)).toBe(NONE);
+  });
+
+  it("claims nothing when CGE is failing, old or was never read", () => {
+    for (const status of [
+      { failing: true, lastSuccessAt: ago(5) },
+      { failing: false, lastSuccessAt: ago(46) },
+      { failing: false, lastSuccessAt: null },
+      { failing: true, lastSuccessAt: null },
+    ])
+      for (const items of [[], [{ ...flood, ...ended }]])
+        expect(noFloodsText(status, items, NOW)).toBeNull();
+  });
+
+  it("claims nothing after midnight until today's first read", () => {
+    const midnight = Date.parse("2026-12-17T03:00:00Z");
+    const at = (ms: number) => new Date(midnight + ms).toISOString();
+    const before = { failing: false, lastSuccessAt: at(-60_000) };
+    const after = { failing: false, lastSuccessAt: at(0) };
+    expect(noFloodsText(before, [], midnight + 600_000)).toBe(
+      "O CGE ainda não foi consultado hoje.",
+    );
+    expect(noFloodsText(after, [], midnight + 600_000)).toBe(NONE);
+  });
+
+  it("says when none is active, without calling the streets clear", () => {
+    const text = noFloodsText(ok, [{ ...flood, ...ended }], NOW);
+    expect(text).toBe(
+      "Nenhum alagamento consta como ativo no CGE. O ChuvaSP não avalia se as ruas já podem ser usadas.",
+    );
+    expect(text).not.toMatch(/segur|liberad|livre|normaliz|sem risco/i);
+  });
+
+  it("says nothing while one is active", () => {
+    expect(noFloodsText(ok, [flood], NOW)).toBeNull();
+  });
+});

@@ -15,6 +15,7 @@ import {
 } from "@mantine/core";
 import { ClockIcon, WarningCircleIcon } from "@phosphor-icons/react";
 import type { ReactNode } from "react";
+import { FloodList } from "~/features/floods/components/FloodList";
 import { StationDetails } from "~/features/history/components/StationDetails";
 import { LevelLegend } from "~/features/levels/components/LevelLegend";
 import { levelsProblem } from "~/features/levels/text";
@@ -102,6 +103,12 @@ type Props = {
   onShowLevels: (on: boolean) => void;
   warning: string | undefined;
   onWarning: (id: string | undefined) => void;
+  showFloods: boolean;
+  onShowFloods: (on: boolean) => void;
+  flood: string | undefined;
+  onFlood: (id: string | undefined) => void;
+  /** The flood tapped on the map; see `FloodList`. */
+  revealFlood: { id: string } | null;
 };
 
 function Readings({
@@ -196,6 +203,11 @@ export function RainPanel({
   search,
   warning,
   onWarning,
+  showFloods,
+  onShowFloods,
+  flood,
+  onFlood,
+  revealFlood,
   ...readings
 }: Props) {
   const levelNote =
@@ -263,6 +275,17 @@ export function RainPanel({
                   nowMs={nowMs}
                   selected={warning}
                   onSelect={onWarning}
+                />
+              )}
+              {data.floods && (
+                <FloodList
+                  floods={data.floods}
+                  nowMs={nowMs}
+                  shown={showFloods}
+                  onShown={onShowFloods}
+                  selected={flood}
+                  onSelect={onFlood}
+                  reveal={revealFlood}
                 />
               )}
               <Age data={data} nowMs={nowMs} />
