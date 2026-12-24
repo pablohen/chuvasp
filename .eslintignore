@@ -3,4 +3,5 @@ src/routeTree.gen.ts
 .vercel
 .superpowers
 src/features/floods/streets.generated.js
+src/features/month/normals.generated.js
 src/features/floods/subprefectures.json
