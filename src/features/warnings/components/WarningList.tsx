@@ -24,6 +24,42 @@ const SEVERITY = {
   3: { Icon: WarningOctagonIcon, color: "var(--warning-3, #e03131)" },
 } as const;
 
+/** One warning, in words. */
+export function WarningContent({
+  warning: w,
+  scope,
+  nowMs,
+  hideArea = false,
+}: {
+  warning: Warning;
+  scope: Scope;
+  nowMs: number;
+  /** Where the page already says which city it is about. */
+  hideArea?: boolean;
+}) {
+  const { Icon, color } = SEVERITY[w.severity];
+  return (
+    <Group gap="xs" wrap="nowrap" align="flex-start">
+      <Icon
+        size={20}
+        weight="fill"
+        color={color}
+        style={{ flexShrink: 0 }}
+        aria-hidden
+      />
+      <div style={{ minWidth: 0 }}>
+        <Text size="sm" fw={600}>
+          {w.severityLabel}: {w.event}
+        </Text>
+        {!hideArea && <Text size="xs">{areaText(w.cities, scope)}</Text>}
+        <Text size="xs" c="dimmed">
+          {timesText(w, nowMs)} · {SOURCE_NAMES[w.source]}
+        </Text>
+      </div>
+    </Group>
+  );
+}
+
 function WarningRow({
   warning: w,
   scope,
@@ -37,7 +73,6 @@ function WarningRow({
   selected: boolean;
   onSelect: (id: string | undefined) => void;
 }) {
-  const { Icon, color } = SEVERITY[w.severity];
   return (
     <UnstyledButton
       w="100%"
@@ -49,24 +84,7 @@ function WarningRow({
       bg={selected ? "var(--mantine-primary-color-light)" : undefined}
       style={{ borderRadius: "var(--mantine-radius-sm)" }}
     >
-      <Group gap="xs" wrap="nowrap" align="flex-start">
-        <Icon
-          size={20}
-          weight="fill"
-          color={color}
-          style={{ flexShrink: 0 }}
-          aria-hidden
-        />
-        <div style={{ minWidth: 0 }}>
-          <Text size="sm" fw={600}>
-            {w.severityLabel}: {w.event}
-          </Text>
-          <Text size="xs">{areaText(w.cities, scope)}</Text>
-          <Text size="xs" c="dimmed">
-            {timesText(w, nowMs)} · {SOURCE_NAMES[w.source]}
-          </Text>
-        </div>
-      </Group>
+      <WarningContent warning={w} scope={scope} nowMs={nowMs} />
     </UnstyledButton>
   );
 }

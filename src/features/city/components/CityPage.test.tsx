@@ -1,0 +1,382 @@
+import { describe, expect, it } from "bun:test";
+import { MantineProvider } from "@mantine/core";
+import {
+  createMemoryHistory,
+  RouterContextProvider,
+} from "@tanstack/react-router";
+import { renderToStaticMarkup } from "react-dom/server";
+import { type City, cityNamed } from "~/features/area/cities";
+import { NO_FLOOD_DATA } from "~/features/floods/text";
+import { NO_RISK_JUDGEMENT } from "~/features/levels/text";
+import type { LevelStation, Station, Warning } from "~/features/rain/schemas";
+import { getRouter } from "~/router";
+import type { CityResponse } from "../schemas";
+import { CityPage } from "./CityPage";
+
+const AT = "2026-12-22T21:00:00.000Z";
+const NOW = Date.parse("2026-12-22T21:05:00Z");
+const OLD = "2026-12-22T19:00:00.000Z";
+const NO_WARNING =
+  "Nenhum aviso de chuva ou deslizamento em vigor para Campinas.";
+
+const station = (rest: Partial<Station> = {}): Station => ({
+  id: "1",
+  name: "Taquaral",
+  owner: "Cemaden",
+  city: "Campinas",
+  lat: -22.9,
+  lon: -47.06,
+  gap: 10,
+  lastAt: AT,
+  h1: 0,
+  h6: 2.4,
+  h24: 13,
+  ...rest,
+});
+const river = (rest: Partial<LevelStation> = {}): LevelStation => ({
+  id: "r",
+  name: "Rio Atibaia",
+  owner: "SAISP",
+  city: "Campinas",
+  lat: -22.9,
+  lon: -47.06,
+  gap: 10,
+  lastAt: AT,
+  trend: "rising",
+  changeCm: 68,
+  ...rest,
+});
+const storm: Warning = {
+  id: "inmet:1",
+  source: "inmet",
+  event: "Tempestade",
+  severity: 1,
+  severityLabel: "Perigo Potencial",
+  cities: ["3509502"],
+  startsAt: AT,
+  endsAt: "2026-12-24T02:59:00.000Z",
+  firstSeenAt: AT,
+  risks: [],
+};
+const ok = { lastSuccessAt: AT, failing: false };
+const read = { inmet: ok, cemaden: ok, statewide: true, items: [] };
+
+const page = (
+  name: string,
+  rest: Partial<CityResponse> = {},
+  error: Error | null = null,
+) =>
+  html(
+    name,
+    {
+      generatedAt: AT,
+      snapshotAt: AT,
+      sources: [{ id: "rain", ...ok }],
+      stations: [station()],
+      nearest: [],
+      levels: { status: ok, stations: [] },
+      warnings: read,
+      ...rest,
+    },
+    error,
+  );
+
+// Links need a router, and a router outside the browser needs a history.
+const router = getRouter();
+router.update({ ...router.options, history: createMemoryHistory() });
+
+function html(
+  name: string,
+  data: CityResponse | undefined,
+  error: Error | null,
+) {
+  return renderToStaticMarkup(
+    <MantineProvider>
+      <RouterContextProvider router={router}>
+        <CityPage
+          city={cityNamed(name) as City}
+          data={data}
+          error={error}
+          retrying={false}
+          onRetry={() => {}}
+          nowMs={NOW}
+        />
+      </RouterContextProvider>
+    </MantineProvider>,
+  );
+}
+const textOf = (markup: string) => markup.replace(/<[^>]+>/g, "|");
+
+describe("CityPage", () => {
+  it("names the city and its region", () => {
+    const text = textOf(page("Campinas"));
+    expect(text).toContain("|Chuva em Campinas|");
+    expect(text).toContain("|Região de Campinas|");
+    expect(textOf(page("Osasco"))).toContain("|Grande São Paulo|");
+  });
+
+  describe("rain", () => {
+    it("shows a dry station as 0 mm", () => {
+      const text = textOf(page("Campinas"));
+      for (const value of ["|0 mm|", "|2,4 mm|", "|13 mm|"])
+        expect(text).toContain(value);
+      expect(text).not.toContain("Sem dados");
+    });
+
+    it("shows a silent window as no data", () => {
+      const text = textOf(
+        page("Campinas", { stations: [station({ h1: null })] }),
+      );
+      expect(text).toContain("Sem dados");
+      expect(text).not.toContain("|0 mm|");
+      expect(text).not.toContain("Sem chuva");
+    });
+
+    it("prints each reading's time beside its age", () => {
+      const text = textOf(page("Campinas"));
+      expect(text).toContain("há 5 min (22 de dez., 18:00)");
+    });
+
+    it("puts the wettest first and the silent last", () => {
+      const text = textOf(
+        page("Campinas", {
+          stations: [
+            station({ id: "a", name: "Calada", h24: null }),
+            station({ id: "b", name: "Seca", h24: 0 }),
+            station({ id: "c", name: "Molhada", h24: 30 }),
+          ],
+        }),
+      );
+      const order = ["Molhada", "Seca", "Calada"].map((n) => text.indexOf(n));
+      expect(order).toEqual([...order].sort((a, b) => a - b));
+      expect(order[0]).toBeGreaterThan(0);
+    });
+
+    it("has only a 24-hour total for a station that reports once a day", () => {
+      const text = textOf(
+        page("Campinas", {
+          stations: [station({ gap: 1440, h1: null, h6: null })],
+        }),
+      );
+      expect(text).toContain("uma leitura por dia");
+      expect(text).toContain("|13 mm|");
+      expect(text).not.toContain("Sem dados");
+      expect(text).not.toContain("|0 mm|");
+    });
+
+    it("tells stations of the same name apart by their owner", () => {
+      const text = textOf(
+        page("Campinas", {
+          stations: [
+            station({ id: "a", name: "Barão Geraldo", owner: "CEMADEN" }),
+            station({ id: "b", name: "Barão Geraldo", owner: "IAC" }),
+            station({ id: "c", owner: "IAC" }),
+            station({ id: "186", name: "Centro", owner: "CEMADEN" }),
+            station({ id: "1287", name: "Centro", owner: "CEMADEN" }),
+          ],
+        }),
+      );
+      for (const name of [
+        "|Barão Geraldo (CEMADEN)|",
+        "|Barão Geraldo (IAC)|",
+        "|Taquaral|",
+        // The same owner too: only their numbers differ.
+        "|Centro (CEMADEN 186)|",
+        "|Centro (CEMADEN 1287)|",
+      ])
+        expect(text).toContain(name);
+    });
+
+    const near = (rest: Partial<Station>, km: number) => ({
+      station: station({ city: "Lucélia", ...rest }),
+      km,
+    });
+
+    it("shows the nearest stations, as other cities', without one", () => {
+      const text = textOf(
+        page("Adamantina", {
+          stations: [],
+          nearest: [
+            near({ id: "a", name: "Centro" }, 12.3),
+            near({ id: "b", name: "Rural", city: "Flórida Paulista" }, 18),
+            near({ id: "c", h1: null, h6: null, h24: null }, 31),
+          ],
+        }),
+      );
+      for (const words of [
+        "Nenhuma estação de chuva em Adamantina. Estas são as mais próximas:",
+        "Lucélia · a 12 km",
+        "Flórida Paulista · a 18 km",
+        "a 31 km",
+        "Sem dados",
+      ])
+        expect(text).toContain(words);
+      expect(text).not.toContain("Sem chuva");
+    });
+
+    it("promises no nearest stations when there are none", () => {
+      const text = textOf(page("Adamantina", { stations: [] }));
+      expect(text).toContain("Nenhuma estação de chuva em Adamantina.");
+      expect(text).not.toContain("mais próximas");
+    });
+
+    it("says beside the rain that it is old", () => {
+      const text = textOf(page("Campinas", { snapshotAt: OLD }));
+      expect(text).toContain("Chuva desatualizada: última coleta há 2 h.");
+    });
+
+    it("says beside the rain that the last refresh failed", () => {
+      const text = textOf(page("Campinas", {}, new Error("HTTP 503")));
+      expect(text).toContain("A última atualização falhou. Chuva de há 5 min.");
+      expect(text).toContain("|13 mm|");
+    });
+
+    it("says when nothing was collected yet", () => {
+      const text = textOf(page("Campinas", { snapshotAt: null, stations: [] }));
+      expect(text).toContain("Os dados ainda não foram coletados.");
+      expect(text).not.toContain("Sem chuva");
+      expect(text).not.toContain("Nenhuma estação de chuva");
+    });
+  });
+
+  describe("warnings", () => {
+    it("says there is none only when both sources were read", () => {
+      expect(textOf(page("Campinas"))).toContain(NO_WARNING);
+      for (const [warnings, problem] of [
+        [
+          { ...read, inmet: { ...ok, failing: true } },
+          "Não foi possível consultar o INMET agora.",
+        ],
+        [
+          { ...read, cemaden: { ...ok, lastSuccessAt: OLD } },
+          "Não foi possível consultar o Cemaden agora.",
+        ],
+        [
+          { ...read, statewide: undefined },
+          "Os avisos de fora da Grande São Paulo ainda não foram consultados.",
+        ],
+        [undefined, "Não foi possível consultar os avisos oficiais agora."],
+      ] as const) {
+        const text = textOf(
+          page("Campinas", {
+            warnings: warnings && { ...warnings, items: [] },
+          }),
+        );
+        expect(text).toContain(problem);
+        expect(text).not.toContain("Nenhum aviso");
+      }
+    });
+
+    it("shows one in force, in words and without a button", () => {
+      const markup = page("Campinas", {
+        warnings: { ...read, items: [storm] },
+      });
+      for (const words of ["Perigo Potencial", "Tempestade", "INMET"])
+        expect(markup).toContain(words);
+      expect(markup).not.toContain("<button");
+      // The page is about the city: its name under each one says nothing.
+      expect(textOf(markup)).not.toContain("|Campinas|");
+      expect(markup).not.toContain("Nenhum aviso");
+    });
+
+    it("keeps one still to come apart from those in force", () => {
+      const later = { ...storm, startsAt: "2026-12-23T12:00:00.000Z" };
+      const text = textOf(
+        page("Campinas", { warnings: { ...read, items: [later] } }),
+      );
+      expect(text).toContain(NO_WARNING);
+      expect(text).toContain("Próximos avisos");
+      expect(text).toContain("Tempestade");
+    });
+
+    it("drops one that ended", () => {
+      const ended = { ...storm, endsAt: AT };
+      const text = textOf(
+        page("Campinas", { warnings: { ...read, items: [ended] } }),
+      );
+      expect(text).toContain(NO_WARNING);
+      expect(text).not.toContain("Tempestade");
+    });
+  });
+
+  describe("rivers", () => {
+    const NONE = "Nenhuma estação de nível de rio em Campinas.";
+
+    it("says when the city has no station", () => {
+      const text = textOf(page("Campinas"));
+      expect(text).toContain(NONE);
+      expect(text).not.toContain(NO_RISK_JUDGEMENT);
+    });
+
+    it("gives the trend, and says that it isn't a risk", () => {
+      const text = textOf(
+        page("Campinas", { levels: { status: ok, stations: [river()] } }),
+      );
+      expect(text).toContain("Rio Atibaia");
+      expect(text).toContain(
+        "Subindo (+68 cm em relação às 2 horas anteriores)",
+      );
+      expect(text).toContain(NO_RISK_JUDGEMENT);
+      expect(text).not.toContain(NONE);
+    });
+
+    it("puts the rising ones first, then goes by name", () => {
+      const text = textOf(
+        page("Campinas", {
+          levels: {
+            status: ok,
+            stations: [
+              river({ id: "a", name: "Rio D", trend: "steady" }),
+              river({ id: "b", name: "Rio C", trend: null }),
+              river({ id: "c", name: "Rio B" }),
+              river({ id: "d", name: "Rio A" }),
+            ],
+          },
+        }),
+      );
+      expect(text.match(/Rio [A-D]/g)).toEqual([
+        "Rio A",
+        "Rio B",
+        "Rio C",
+        "Rio D",
+      ]);
+    });
+
+    it("says why the levels may be wrong, or are unknown", () => {
+      const old = { ...ok, lastSuccessAt: OLD };
+      expect(
+        textOf(
+          page("Campinas", { levels: { status: old, stations: [river()] } }),
+        ),
+      ).toContain("Níveis desatualizados: última consulta há 2 h.");
+      for (const levels of [
+        undefined,
+        { status: { lastSuccessAt: null, failing: true }, stations: [] },
+      ]) {
+        const text = textOf(page("Campinas", { levels }));
+        expect(text).toContain("Não foi possível consultar os níveis agora.");
+        expect(text).not.toContain(NONE);
+      }
+    });
+  });
+
+  it("leads to the floods in São Paulo, and only there", () => {
+    const capital = page("São Paulo");
+    expect(capital).toContain('href="/floods"');
+    expect(capital).not.toContain(NO_FLOOD_DATA);
+    for (const name of ["Osasco", "Campinas"]) {
+      const other = page(name);
+      expect(other).toContain(NO_FLOOD_DATA);
+      expect(other).not.toContain('href="/floods"');
+    }
+  });
+
+  it("offers to try again without data, and says nothing of rain", () => {
+    const text = textOf(html("Campinas", undefined, new Error("HTTP 503")));
+    expect(text).toContain("Chuva em Campinas");
+    expect(text).toContain("Não foi possível carregar os dados.");
+    expect(text).toContain("Tentar de novo");
+    for (const words of ["Nenhum", "Sem chuva", "mm"])
+      expect(text).not.toContain(words);
+  });
+});
