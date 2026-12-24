@@ -22,11 +22,11 @@ export const mmText = (mm: number | null): string =>
 export const distanceText = (km: number): string =>
   `a ${MM.format(Math.max(1, Math.round(km)))} km`;
 
-/** For the stations that a long list folds away. */
-export const moreText = (count: number): string =>
+/** For the stations that a long list folds away; `silent` have no data. */
+export const moreText = (count: number, silent = 0): string =>
   count === 1
-    ? "Mostrar a outra estação"
-    : `Mostrar as outras ${count} estações`;
+    ? `Mostrar a outra estação${silent ? " (sem dados)" : ""}`
+    : `Mostrar as outras ${count} estações${silent ? ` (${silent} sem dados)` : ""}`;
 
 /** "há 5 min (22 de dez., 18:00)". */
 export const momentText = (iso: string, nowMs: number): string =>

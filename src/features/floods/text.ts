@@ -12,6 +12,9 @@ export const COVERAGE =
 /** Where the floods aren't known: only the capital has a list. */
 export const NO_FLOOD_DATA = "Alagamentos: só há dados da cidade de São Paulo.";
 export const FLOODS_UNKNOWN_HERE = `${NO_FLOOD_DATA} Aqui, não se sabe.`;
+/** The same, under a title that already says "Alagamentos". */
+export const FLOODS_UNKNOWN =
+  "Só há dados da cidade de São Paulo. Aqui, não se sabe.";
 export const APPROXIMATE =
   "Local aproximado: o ponto exato nesta rua não é conhecido.";
 /** The legend's word on lines. */

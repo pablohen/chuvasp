@@ -6,7 +6,7 @@ import {
 } from "@tanstack/react-router";
 import { renderToStaticMarkup } from "react-dom/server";
 import { type City, cityNamed } from "~/features/area/cities";
-import { NO_FLOOD_DATA } from "~/features/floods/text";
+import { COVERAGE, FLOODS_UNKNOWN } from "~/features/floods/text";
 import { NO_RISK_JUDGEMENT } from "~/features/levels/text";
 import type { LevelStation, Station, Warning } from "~/features/rain/schemas";
 import { USUAL_NOTE } from "~/features/month/text";
@@ -536,7 +536,11 @@ describe("CityPage", () => {
       );
     const rivers = (count: number) =>
       Array.from({ length: count }, (_, i) =>
-        river({ id: `r${i}`, name: `Rio ${String(i).padStart(2, "0")}.` }),
+        river({
+          id: `r${i}`,
+          name: `Rio ${String(i).padStart(2, "0")}.`,
+          trend: "steady",
+        }),
       );
     const show = (count: number) =>
       page("São Paulo", {
@@ -573,13 +577,78 @@ describe("CityPage", () => {
       for (const [i, prefix] of ["Posto ", "Rio ", "Posto "].entries()) {
         const fold = folds[i]!;
         expect(fold).toStartWith("<details>");
-        expect(textOf(fold)).toContain("|Mostrar as outras 3 estações|");
+        // The month has only the first one.
+        expect(textOf(fold)).toContain(
+          `|Mostrar as outras 3 estações${i === 2 ? " (3 sem dados)" : ""}|`,
+        );
         expect([...(textOf(fold).match(/(Posto|Rio) \d+/g) ?? [])]).toEqual(
           [10, 11, 12].map((n) => prefix + n),
         );
       }
       expect(textOf(markup).match(/Posto \d+/g)).toHaveLength(26);
       expect(textOf(markup).match(/Rio \d+/g)).toHaveLength(13);
+    });
+
+    /** Each fold's own text: its summary, then what it hides. */
+    const foldsOf = (markup: string) =>
+      (markup.match(/<details.*?<\/details>/gs) ?? []).map(textOf);
+
+    it("says how many of the folded stations have no data", () => {
+      const silent = (id: string) =>
+        station({ id, name: id, h1: null, h6: null, h24: null });
+      const stations = [
+        ...many(11),
+        silent("Calada A"),
+        silent("Calada B"),
+        // Its 24 hours are hidden, but it isn't silent.
+        station({ id: "x", name: "Pico", h24: null }),
+      ];
+      const [rain, month] = foldsOf(
+        page("São Paulo", {
+          stations,
+          months: [
+            {
+              month: "2026-12",
+              until: "2026-12-21",
+              elapsed: 21,
+              length: 31,
+              stations: ["s0", "x"].map((id) => ({
+                id,
+                mm: 96,
+                days: 21,
+                usual: 240,
+                rough: false,
+                suspect: false,
+              })),
+            },
+          ],
+        }),
+      );
+      expect(rain).toContain("|Mostrar as outras 4 estações (2 sem dados)|");
+      expect(month).toContain("|Mostrar as outras 4 estações (3 sem dados)|");
+    });
+
+    it("never folds a rising river away", () => {
+      const list = (rising: number, others: number) =>
+        page("São Paulo", {
+          levels: {
+            status: ok,
+            stations: Array.from({ length: rising + others }, (_, i) =>
+              river({
+                id: `r${i}`,
+                name: `Rio ${String(i).padStart(2, "0")}.`,
+                // The rising ones last by name.
+                trend: i < others ? "steady" : "rising",
+              }),
+            ),
+          },
+        });
+      const [fold] = foldsOf(list(14, 5));
+      expect(fold).toContain("|Mostrar as outras 5 estações|");
+      expect(fold).not.toContain("Subindo");
+      expect(foldsOf(list(3, 12))[0]).toContain("as outras 5 estações|");
+      expect(foldsOf(list(20, 0))).toEqual([]);
+      expect(foldsOf(list(14, 2))).toEqual([]);
     });
 
     it("gives both tables their headers", () => {
@@ -593,10 +662,17 @@ describe("CityPage", () => {
   it("leads to the floods in São Paulo, and only there", () => {
     const capital = page("São Paulo");
     expect(capital).toContain('href="/floods"');
-    expect(capital).not.toContain(NO_FLOOD_DATA);
+    expect(textOf(capital)).toContain(
+      "|Ver os alagamentos de hoje e dos outros dias|",
+    );
+    // Without a list, it must not look like there are none.
+    expect(capital).toContain("Esta página não lista as ruas alagadas.");
+    expect(capital).toContain(COVERAGE);
+    expect(capital).not.toContain(FLOODS_UNKNOWN);
     for (const name of ["Osasco", "Campinas"]) {
       const other = page(name);
-      expect(other).toContain(NO_FLOOD_DATA);
+      expect(other).toContain(FLOODS_UNKNOWN);
+      expect(other.match(/Alagamentos/g)).toHaveLength(1);
       expect(other).not.toContain('href="/floods"');
     }
   });

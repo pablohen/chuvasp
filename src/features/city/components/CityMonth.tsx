@@ -44,7 +44,8 @@ export function CityMonth({
       if (line && !(total && verdictOf(total, month) === "passed")) return [];
       return monthText(total, month, nowMs);
     });
-    return texts.length > 0 ? [{ ...row, texts }] : [];
+    const silent = !all.some(({ totals }) => totals.has(row.id));
+    return texts.length > 0 ? [{ ...row, texts, silent }] : [];
   });
   return (
     <>
@@ -60,7 +61,7 @@ export function CityMonth({
       )}
       {listed.length > 0 && (
         <>
-          <LongList items={listed}>
+          <LongList items={listed} isSilent={(row) => row.silent}>
             {(part, label) => (
               <Stack
                 component="ul"
