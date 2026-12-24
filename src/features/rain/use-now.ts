@@ -1,16 +1,16 @@
 import { useQuery } from "@tanstack/react-query";
 import { NowResponseSchema } from "./schemas";
 
-const REFRESH_MS = 60_000;
+const REFRESH_MS = 180_000;
 
 async function fetchNow(signal: AbortSignal) {
-  const res = await fetch("/api/now", { signal });
+  const res = await fetch("/api/now?area=state", { signal });
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   return NowResponseSchema.parse(await res.json());
 }
 
 /**
- * The latest readings, refreshed every minute while the tab is visible and
+ * The latest readings, refreshed every 3 minutes while the tab is visible and
  * whenever it comes back into focus.
  */
 export function useNow() {
