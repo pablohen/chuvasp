@@ -17,9 +17,10 @@ import {
   RouterContextProvider,
 } from "@tanstack/react-router";
 import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import type { Root } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
 import { type City, cityNamed } from "~/features/area/cities";
+import { openTestRoot } from "~/lib/test-root";
 import { getRouter } from "~/router";
 import { CityPage } from "./components/CityPage";
 import type { CityResponse } from "./schemas";
@@ -107,7 +108,6 @@ describe("useCity", () => {
     scope.window = Object.assign(page, {
       setInterval,
       clearInterval,
-      HTMLIFrameElement: class {},
     });
     scope.IS_REACT_ACT_ENVIRONMENT = true;
     globalThis.fetch = (() =>
@@ -117,14 +117,7 @@ describe("useCity", () => {
     client = new QueryClient({
       defaultOptions: { queries: { retryDelay: 0 } },
     });
-    const document = { nodeType: 9, addEventListener() {} };
-    root = createRoot({
-      nodeType: 1,
-      nodeName: "DIV",
-      tagName: "DIV",
-      ownerDocument: document,
-      addEventListener() {},
-    } as unknown as Element);
+    root = openTestRoot();
   });
   afterEach(async () => {
     await act(async () => root.unmount());
