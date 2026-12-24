@@ -1,36 +1,28 @@
-import "maplibre-gl/dist/maplibre-gl.css";
 import { useComputedColorScheme } from "@mantine/core";
 import type { FeatureCollection } from "geojson";
 import {
   type GeoJSONSource,
-  Map as MapLibreMap,
+  type Map as MapLibreMap,
   Marker,
-  NavigationControl,
   Popup,
-  ScaleControl,
-  setWorkerUrl,
-  type StyleSpecification,
 } from "maplibre-gl";
-import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?url";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { shortMoment } from "~/lib/dates";
-import { autoHideAttribution } from "~/lib/map-attribution";
+import { createBaseMap } from "~/lib/base-map";
 import { toFloodFeatures } from "~/features/floods/components/floods";
 import { NO_RISK_JUDGEMENT, trendText } from "~/features/levels/text";
-import type { Scheme } from "../bands";
 import type { Flood, LevelStation, Station, Warning } from "../schemas";
 import { shortName } from "../view";
 import type { RainWindow } from "../windows";
 import {
   addLayers,
+  controlFloodAreas,
   FLOOD_TAP_LAYERS,
-  isAreaSource,
   LAYER,
   LEVELS,
   pickHit,
   setFloodData,
   SOURCE,
-  syncFloodAreas,
   toArea,
   toFeatures,
   toLevelFeatures,
@@ -38,27 +30,8 @@ import {
 } from "./map-layers";
 import { MapNotice } from "./MapNotice";
 
-// MapLibre resolves its worker relative to its own module URL, which breaks
-// once Vite rebundles it; point it at the published worker instead.
-setWorkerUrl(workerUrl);
-
-/** OpenFreeMap's styles, free and keyless. */
-const STYLE_URL = {
-  light: "https://tiles.openfreemap.org/styles/liberty",
-  dark: "https://tiles.openfreemap.org/styles/dark",
-} as const;
-/** Stands in when OpenFreeMap can't be reached: the stations still show. */
-const plainStyle = (scheme: Scheme): StyleSpecification => ({
-  version: 8,
-  sources: {},
-  layers: [
-    {
-      id: "background",
-      type: "background",
-      paint: { "background-color": scheme === "dark" ? "#0c0c0c" : "#f8f4f0" },
-    },
-  ],
-});
+const CREDITS =
+  'Chuva e rios: <a href="https://cth.daee.sp.gov.br/sibh/" target="_blank" rel="noreferrer">SIBH / SP Águas</a> | Alagamentos: <a href="https://www.cgesp.org/" target="_blank" rel="noreferrer">CGE</a>, em ruas do <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap</a> | Áreas estimadas: <a href="https://geosampa.prefeitura.sp.gov.br/" target="_blank" rel="noreferrer">GeoSampa</a>';
 /** The metro area: [west, south, east, north]. */
 const METRO_BOUNDS: [number, number, number, number] = [
   -47.25, -24.1, -45.65, -23.15,
@@ -134,9 +107,6 @@ function popupContent(s: Station | LevelStation): HTMLElement {
   return root;
 }
 
-/** MapLibre adds the source to its events, but not to the error's type. */
-const sourceOf = (event: object) => (event as { sourceId?: string }).sourceId;
-
 type MapProps = {
   stations: Station[];
   window: RainWindow;
@@ -183,6 +153,7 @@ export default function RainMap({
   visitor,
 }: MapProps) {
   const containerRef = useRef<HTMLDivElement>(null);
+  const baseRef = useRef<ReturnType<typeof createBaseMap> | null>(null);
   const mapRef = useRef<MapLibreMap | null>(null);
   const popupRef = useRef<Popup | null>(null);
   const popupBody = useRef<HTMLElement | null>(null);
@@ -192,9 +163,6 @@ export default function RainMap({
   const scheme = useComputedColorScheme("light", {
     getInitialValueInEffect: false,
   });
-  const styleScheme = useRef(scheme);
-  /** Whether the current style has loaded. */
-  const styled = useRef(false);
   const features = useMemo(
     () => toFeatures(stations, rainWindow),
     [stations, rainWindow],
@@ -213,6 +181,7 @@ export default function RainMap({
     onSelect,
     onSelectFlood,
     selected,
+    scheme,
   };
   // The latest props, for handlers registered once.
   const latest = useRef(now);
@@ -220,45 +189,21 @@ export default function RainMap({
 
   useEffect(() => {
     if (!containerRef.current) return;
-    styled.current = false;
-    const map = new MapLibreMap({
+    const base = createBaseMap({
       container: containerRef.current,
-      style: STYLE_URL[styleScheme.current],
+      scheme: latest.current.scheme,
       bounds: METRO_BOUNDS,
       fitBoundsOptions: { padding: panelPadding(containerRef.current) },
-      attributionControl: {
-        compact: true,
-        customAttribution:
-          'Chuva e rios: <a href="https://cth.daee.sp.gov.br/sibh/" target="_blank" rel="noreferrer">SIBH / SP Águas</a> | Alagamentos: <a href="https://www.cgesp.org/" target="_blank" rel="noreferrer">CGE</a>, em ruas do <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap</a> | Áreas estimadas: <a href="https://geosampa.prefeitura.sp.gov.br/" target="_blank" rel="noreferrer">GeoSampa</a>',
+      credits: CREDITS,
+      onStyle: (styled, styleScheme) => {
+        addLayers(styled, styleScheme, latest.current);
+        setReady(true);
       },
-      locale: {
-        "NavigationControl.ZoomIn": "Aproximar",
-        "NavigationControl.ZoomOut": "Afastar",
-        "Popup.Close": "Fechar",
-      },
+      onPlain: setPlain,
     });
+    const { map } = base;
+    baseRef.current = base;
     mapRef.current = map;
-    map.addControl(new NavigationControl({ showCompass: false }), "top-right");
-    map.addControl(new ScaleControl({ unit: "metric" }), "bottom-right");
-
-    let cancelAutoHide = () => {};
-    map.on("load", () => {
-      cancelAutoHide = autoHideAttribution(map.getContainer());
-    });
-    map.on("error", (e) => {
-      // Once a style is in, errors are single tiles: nothing to replace.
-      if (styled.current || isAreaSource(sourceOf(e))) return;
-      styled.current = true;
-      setPlain(true);
-      map.setStyle(plainStyle(styleScheme.current));
-    });
-    // Not "load", which waits for every basemap tile.
-    map.on("style.load", () => {
-      styled.current = true;
-      if (!map.getSource(SOURCE))
-        addLayers(map, styleScheme.current, latest.current);
-      setReady(true);
-    });
     map.on("click", ({ point }) => {
       const hit = pickHit(map, point);
       if (hit?.kind === "flood") latest.current.onSelectFlood(hit.id);
@@ -273,11 +218,11 @@ export default function RainMap({
       });
     }
     return () => {
-      cancelAutoHide();
       setReady(false);
       popupRef.current = null;
+      baseRef.current = null;
       mapRef.current = null;
-      map.remove();
+      base.remove();
     };
   }, []);
 
@@ -294,58 +239,19 @@ export default function RainMap({
     if (ready && mapRef.current) setFloodData(mapRef.current, floodFeatures);
   }, [ready, floodFeatures]);
 
-  // The theme changed: swap the basemap. "style.load" adds our layers again,
-  // so the swap must not be a diff, which wouldn't fire it.
   useEffect(() => {
-    const map = mapRef.current;
-    if (!ready || !map || styleScheme.current === scheme) return;
-    styleScheme.current = scheme;
-    // Until it loads, an error means falling back to the plain style.
-    styled.current = false;
-    setPlain(false);
-    map.setStyle(STYLE_URL[scheme], { diff: false });
+    if (ready) baseRef.current?.setScheme(scheme);
   }, [ready, scheme]);
 
-  // The images depend on the view, and a new style starts without them.
   useEffect(() => {
     const map = mapRef.current;
     if (!ready || !map || !areas) return;
-    const drawn = new Set<string>();
-    const failed = new Set<string>();
-    const sync = () => {
-      syncFloodAreas(map, styleScheme.current, true, drawn);
-      for (const ids of [drawn, failed])
-        for (const id of ids) if (!map.getSource(id)) ids.delete(id);
-      onAreasFailed(failed.size > 0);
-    };
-    const subscriptions = [
-      map.on("moveend", sync),
-      map.on("style.load", () => {
-        drawn.clear();
-        failed.clear();
-        sync();
-      }),
-      map.on("sourcedata", ({ sourceId, sourceDataType }) => {
-        if (sourceDataType !== "idle" || !isAreaSource(sourceId)) return;
-        drawn.add(sourceId);
-        // This runs while MapLibre draws; change layers after that.
-        map.once("render", sync);
-      }),
-      map.on("error", (e) => {
-        const id = sourceOf(e);
-        if (!id || !isAreaSource(id)) return;
-        failed.add(id);
-        onAreasFailed(true);
-      }),
-    ];
-    sync();
-    return () => {
-      for (const subscription of subscriptions) subscription.unsubscribe();
-      onAreasFailed(false);
-      // Unmounting removes the map first, images and all.
-      if (mapRef.current === map)
-        syncFloodAreas(map, styleScheme.current, false, drawn);
-    };
+    const stop = controlFloodAreas(map, {
+      scheme: () => latest.current.scheme,
+      onFailed: onAreasFailed,
+    });
+    // Unmounting removes the map first.
+    return () => stop(mapRef.current !== map);
   }, [ready, areas, areasAttempt, onAreasFailed]);
 
   useEffect(() => {

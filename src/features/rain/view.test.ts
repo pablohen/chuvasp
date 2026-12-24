@@ -6,6 +6,7 @@ import {
   formatAgo,
   isStale,
   nearest,
+  rainNote,
   rainOf,
   shortName,
   visibleStations,
@@ -135,5 +136,34 @@ describe("RainSearchSchema", () => {
   it("reads a numeric station id from the URL as text", () => {
     expect(RainSearchSchema.parse({ station: 920 }).station).toBe("920");
     expect(RainSearchSchema.parse({ station: {} }).station).toBeUndefined();
+  });
+});
+
+describe("rainNote", () => {
+  const nowMs = Date.parse("2026-12-22T21:00:00Z");
+  const data = (minutes: number, failing = false) => ({
+    snapshotAt: new Date(nowMs - minutes * 60_000).toISOString(),
+    sources: [{ id: "rain" as const, lastSuccessAt: null, failing }],
+  });
+
+  it("says nothing about a recent collection", () => {
+    expect(rainNote(data(10), false, nowMs)).toBeNull();
+  });
+
+  it("says how old an old collection is, aloud without the age", () => {
+    for (const failed of [false, true])
+      expect(rainNote(data(120), failed, nowMs)).toEqual({
+        text: "Chuva desatualizada: última coleta há 2 h.",
+        spoken: "Chuva desatualizada.",
+      });
+  });
+
+  it("says when a refresh or a collection failed", () => {
+    const note = {
+      text: "A última atualização falhou. Chuva de há 10 min.",
+      spoken: "A última atualização da chuva falhou.",
+    };
+    expect(rainNote(data(10), true, nowMs)).toEqual(note);
+    expect(rainNote(data(10, true), false, nowMs)).toEqual(note);
   });
 });

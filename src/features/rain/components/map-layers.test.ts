@@ -4,7 +4,9 @@ import { PAINTED_AREAS } from "~/features/floods/areas";
 import {
   type AreaMap,
   areaSource,
+  controlFloodAreas,
   isAreaSource,
+  type LiveAreaMap,
   pickHit,
   syncFloodAreas,
   type TapMap,
@@ -236,5 +238,122 @@ describe("isAreaSource", () => {
     expect(isAreaSource(areaSource("nw", true))).toBe(true);
     expect(isAreaSource("openmaptiles")).toBe(false);
     expect(isAreaSource(undefined)).toBe(false);
+  });
+});
+
+/** `areaMap`, with events that the test fires. */
+function liveMap() {
+  const fake = areaMap([]);
+  type Event = { sourceId?: string; sourceDataType?: string };
+  type Entry = { type: string; listener: (e: Event) => void };
+  const entries = new Set<Entry>();
+  const map: LiveAreaMap = {
+    ...fake.map,
+    on: (type, listener) => {
+      const entry = { type, listener };
+      entries.add(entry);
+      return { unsubscribe: () => entries.delete(entry) };
+    },
+  };
+  const fire = (type: string, e: Event = {}) => {
+    for (const entry of [...entries])
+      if (entry.type === type) entry.listener(e);
+  };
+  const failures: boolean[] = [];
+  const start = () =>
+    controlFloodAreas(map, {
+      scheme: () => "light",
+      onFailed: (failed) => failures.push(failed),
+    });
+  return { ...fake, map, fire, entries, start, failed: () => failures.at(-1) };
+}
+
+describe("controlFloodAreas", () => {
+  const overview = areaSource("nw", false);
+  const detail = areaSource("nw", true);
+
+  it("reports a failed image of its own, and nobody else's", () => {
+    const { start, fire, failed } = liveMap();
+    start();
+    fire("error", { sourceId: "openmaptiles" });
+    fire("error");
+    expect(failed()).toBe(false);
+    fire("error", { sourceId: overview });
+    expect(failed()).toBe(true);
+    // It stays so while the image is wanted.
+    fire("moveend");
+    expect(failed()).toBe(true);
+  });
+
+  it("forgets a failure once its image isn't wanted", () => {
+    const { start, fire, failed, view } = liveMap();
+    view.zoom = 14;
+    start();
+    fire("error", { sourceId: detail });
+    expect(failed()).toBe(true);
+    view.zoom = 10;
+    fire("moveend");
+    expect(failed()).toBe(false);
+  });
+
+  it("asks for the images again on a retry", () => {
+    const { start, fire, failed, sources } = liveMap();
+    const stop = start();
+    fire("error", { sourceId: overview });
+    stop();
+    expect(failed()).toBe(false);
+    expect(sources.size).toBe(0);
+    start();
+    expect(sources.has(overview)).toBe(true);
+    expect(failed()).toBe(false);
+  });
+
+  it("hides an overview only after its large image was drawn", () => {
+    const { start, fire, hidden, view } = liveMap();
+    view.zoom = 14;
+    start();
+    fire("sourcedata", { sourceId: detail, sourceDataType: "content" });
+    fire("render");
+    expect(hidden.size).toBe(0);
+    fire("sourcedata", { sourceId: detail, sourceDataType: "idle" });
+    // Not while the map is drawing.
+    expect(hidden.size).toBe(0);
+    fire("render");
+    expect([...hidden]).toEqual([overview]);
+  });
+
+  it("starts over on a new style", () => {
+    const { map, start, fire, failed, hidden, sources, view } = liveMap();
+    view.zoom = 14;
+    start();
+    fire("sourcedata", { sourceId: detail, sourceDataType: "idle" });
+    fire("render");
+    fire("error", { sourceId: areaSource("ne", false) });
+    // The old style takes its layers and sources with it.
+    syncFloodAreas(map, "light", false, NONE);
+    hidden.clear();
+    fire("style.load");
+    expect(sources.has(detail)).toBe(true);
+    expect(hidden.size).toBe(0);
+    expect(failed()).toBe(false);
+  });
+
+  it("leaves nothing behind when it stops", () => {
+    const { start, fire, entries, sources } = liveMap();
+    const stop = start();
+    fire("sourcedata", { sourceId: overview, sourceDataType: "idle" });
+    stop();
+    expect(sources.size).toBe(0);
+    fire("render");
+    expect(sources.size).toBe(0);
+    expect(entries.size).toBe(0);
+  });
+
+  it("doesn't touch a map that is gone", () => {
+    const { start, sources } = liveMap();
+    const stop = start();
+    const before = sources.size;
+    stop(true);
+    expect(sources.size).toBe(before);
   });
 });

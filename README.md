@@ -21,6 +21,11 @@ Flooded streets are planned: see the [design](docs/superpowers/specs/2026-12-22-
 
 Flooded streets are found with street names and shapes © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright). `src/features/floods/streets.generated.js` is a database derived from theirs, available under the [ODbL](https://opendatacommons.org/licenses/odbl/1-0/). `bun scripts/build-streets.ts` rebuilds it.
 
+Two other sets of files are adapted from [GeoSampa](https://geosampa.prefeitura.sp.gov.br/), of the city of São Paulo, which [publishes its data](https://prefeitura.sp.gov.br/web/licenciamento/w/licen%C3%A7a-para-uso-de-dados-do-geosampa) under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). They are available under the same licence:
+
+- `public/flood-areas/*.png`: the estimated flood areas, painted into images. `bun scripts/build-flood-areas.ts` rebuilds them from the pages kept in `.cache/flood-areas`; delete that folder to fetch the areas again, which takes 22 slow requests.
+- `src/features/floods/subprefectures.json`: the borders of the subprefectures, simplified. `bun scripts/build-streets.ts` rebuilds it too, from `.cache/subprefectures.json`.
+
 ## Limits
 
 - Readings are automatic and unvalidated. This is not an emergency service: in Brazil, call Defesa Civil at 199.

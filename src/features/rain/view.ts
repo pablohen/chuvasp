@@ -1,4 +1,4 @@
-import type { Station } from "./schemas";
+import type { NowResponse, Station } from "./schemas";
 import { DAILY_GAP, type RainWindow } from "./windows";
 
 /** "silent" has no data; "dry" reported zero. They must never look alike. */
@@ -70,6 +70,36 @@ export function nearest(
 /** Whether the snapshot is over 45 minutes old, or missing. */
 export function isStale(snapshotAt: string | null, nowMs: number): boolean {
   return !snapshotAt || nowMs - Date.parse(snapshotAt) > STALE_AFTER_MS;
+}
+
+/** Whether the last refresh, or the last collection of rain, failed. */
+export const isFailing = (
+  { sources }: Pick<NowResponse, "sources">,
+  refreshFailed: boolean,
+) => refreshFailed || sources.some((s) => s.failing);
+
+/**
+ * What to say right beside rain values when they may be old. `spoken` has no
+ * age: a live region would read it aloud again every minute.
+ */
+export function rainNote(
+  data: Pick<NowResponse, "snapshotAt" | "sources">,
+  refreshFailed: boolean,
+  nowMs: number,
+): { text: string; spoken: string } | null {
+  if (!data.snapshotAt) return null;
+  const ago = formatAgo(data.snapshotAt, nowMs);
+  if (isStale(data.snapshotAt, nowMs))
+    return {
+      text: `Chuva desatualizada: última coleta ${ago}.`,
+      spoken: "Chuva desatualizada.",
+    };
+  return isFailing(data, refreshFailed)
+    ? {
+        text: `A última atualização falhou. Chuva de ${ago}.`,
+        spoken: "A última atualização da chuva falhou.",
+      }
+    : null;
 }
 
 /** "agora", "há 12 min", "há 2 h", "há 3 dias". */

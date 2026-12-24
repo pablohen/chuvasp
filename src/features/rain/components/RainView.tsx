@@ -20,7 +20,7 @@ import {
 } from "~/features/search/match";
 import type { Flood, LevelStation, RainSearch, Station } from "../schemas";
 import { useNow } from "../use-now";
-import { rainOf, visibleStations } from "../view";
+import { rainNote, rainOf, visibleStations } from "../view";
 import type { RainWindow } from "../windows";
 import { MapBoundary } from "./MapNotice";
 import { NearMe } from "./NearMe";
@@ -98,10 +98,12 @@ export function RainView({ search, onSearchChange }: Props) {
         maxZoom: FLOOD_ZOOM,
       }));
   };
-  const [revealFlood, setRevealFlood] = useState(
+  // Set by whoever wants the panel to scroll; any other choice clears it.
+  const [reveal, setReveal] = useState(
     search.flood ? { id: search.flood, above: false } : null,
   );
-  const selectFlood = (id: string | undefined) => {
+  const selectFlood = (id: string | undefined, scroll?: { above: boolean }) => {
+    setReveal(id && scroll ? { id, ...scroll } : null);
     showFlood(allFloods.find((f) => f.id === id));
     onSearchChange({ flood: id, ...(id && { station: undefined }) });
   };
@@ -114,6 +116,7 @@ export function RainView({ search, onSearchChange }: Props) {
     showFlood(flood);
   });
   const pick = (item: SearchItem) => {
+    setReveal(null);
     if (item.kind === "city") {
       const bounds = cityBounds(item.code);
       if (bounds) setFocus((old) => ({ bounds, nonce: (old?.nonce ?? 0) + 1 }));
@@ -147,8 +150,11 @@ export function RainView({ search, onSearchChange }: Props) {
     const mm = rainOf(s, w);
     return mm === null ? "sem dados" : `${MM.format(mm)} mm`;
   };
-  const select = (id: string | undefined) =>
+  const select = (id: string | undefined, scroll?: { above: boolean }) => {
+    setReveal(id && scroll ? { id, ...scroll } : null);
     onSearchChange({ station: id, ...(id && { flood: undefined }) });
+  };
+  const nearButton = useRef<HTMLButtonElement>(null);
 
   return (
     <AppShell header={{ height: 56 }} padding={0}>
@@ -167,13 +173,10 @@ export function RainView({ search, onSearchChange }: Props) {
                   window={w}
                   levels={levels}
                   selected={selected}
-                  onSelect={select}
+                  onSelect={(id) => select(id)}
                   floods={floods}
                   selectedFlood={flood?.id}
-                  onSelectFlood={(id) => {
-                    setRevealFlood({ id, above: nearby });
-                    selectFlood(id);
-                  }}
+                  onSelectFlood={(id) => selectFlood(id, { above: nearby })}
                   nowMs={nowMs}
                   warning={warning}
                   areas={search.areas ?? false}
@@ -198,7 +201,7 @@ export function RainView({ search, onSearchChange }: Props) {
             }
             valueOf={valueOf}
             selected={selected}
-            onSelect={select}
+            onSelect={(id) => select(id)}
             search={<SearchBox items={items} onPick={pick} />}
             showLevels={search.levels ?? false}
             onShowLevels={(on) =>
@@ -217,13 +220,21 @@ export function RainView({ search, onSearchChange }: Props) {
               onSearchChange({ floods: on ? undefined : false })
             }
             flood={flood?.id}
-            onFlood={selectFlood}
-            revealFlood={revealFlood}
+            onFlood={(id) => selectFlood(id)}
+            onReleaseFlood={() => {
+              // Its row goes away, and would take the focus with it.
+              nearButton.current?.focus();
+              selectFlood(undefined);
+            }}
+            reveal={reveal}
             nearOpen={nearby}
             chosenFlood={flood}
             nearMe={(above) => (
               <NearMe
                 above={above}
+                buttonRef={nearButton}
+                window={w}
+                rainNote={data ? rainNote(data, refreshFailed, nowMs) : null}
                 onClose={() => setPosition(null)}
                 result={nearMe}
                 onPosition={(p) =>
@@ -231,7 +242,7 @@ export function RainView({ search, onSearchChange }: Props) {
                 }
                 valueOf={valueOf}
                 selected={selected?.id}
-                onSelect={select}
+                onSelect={(id) => select(id, { above: true })}
                 nowMs={nowMs}
                 floodTexts={
                   data?.floods && {
@@ -241,7 +252,7 @@ export function RainView({ search, onSearchChange }: Props) {
                   }
                 }
                 selectedFlood={flood?.id}
-                onSelectFlood={selectFlood}
+                onSelectFlood={(id) => selectFlood(id, { above: true })}
               />
             )}
           />

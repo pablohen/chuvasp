@@ -7,14 +7,15 @@ import {
   VisuallyHidden,
 } from "@mantine/core";
 import { CrosshairIcon, XIcon } from "@phosphor-icons/react";
-import { type ReactNode, useRef, useState } from "react";
+import { type ReactNode, type RefObject, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { FloodRow } from "~/features/floods/components/FloodRow";
 import { Fold } from "~/features/floods/components/Fold";
 import { COVERAGE, nearText, unplacedText } from "~/features/floods/text";
 import type { NearMeResult, Position } from "../near-me";
 import type { Station } from "../schemas";
-import { shortName } from "../view";
+import { type rainNote, shortName } from "../view";
+import type { RainWindow } from "../windows";
 import { StationList } from "./StationList";
 
 /** How many of each show before the fold: the panel is small on phones. */
@@ -26,12 +27,18 @@ const KM = new Intl.NumberFormat("pt-BR", {
   maximumFractionDigits: 1,
 });
 
+const windowText = (w: RainWindow) =>
+  w === 1 ? "última 1 h" : `últimas ${w} h`;
+
 /** Asks the browser for the position; it's used on this page only. */
 export function NearMe({
   result,
   onPosition,
   onClose,
   above,
+  buttonRef,
+  window: w,
+  rainNote: note,
   valueOf,
   selected,
   onSelect,
@@ -46,6 +53,11 @@ export function NearMe({
   onClose: () => void;
   /** What stays between the button and the results. */
   above?: ReactNode;
+  /** The button, for whoever has to give the focus back. */
+  buttonRef?: RefObject<HTMLButtonElement | null>;
+  window: RainWindow;
+  /** From `rainNote`: the rain here comes before the panel's own notices. */
+  rainNote: ReturnType<typeof rainNote>;
   valueOf: (station: Station) => string;
   selected: string | undefined;
   onSelect: (id: string) => void;
@@ -61,7 +73,8 @@ export function NearMe({
   onSelectFlood: (id: string | undefined) => void;
 }) {
   const [locating, setLocating] = useState(false);
-  const buttonRef = useRef<HTMLButtonElement>(null);
+  const ownRef = useRef<HTMLButtonElement>(null);
+  const button = buttonRef ?? ownRef;
   /** The request whose answer still counts. */
   const request = useRef(0);
   const locate = () => {
@@ -87,7 +100,7 @@ export function NearMe({
       setLocating(false);
       onClose();
     });
-    buttonRef.current?.focus();
+    button.current?.focus();
   };
   const near = result?.kind === "ok" ? result : undefined;
   const closest = near?.stations[0];
@@ -134,7 +147,7 @@ export function NearMe({
     <Stack gap={6}>
       <Group gap="xs" wrap="nowrap">
         <Button
-          ref={buttonRef}
+          ref={button}
           flex={1}
           variant="light"
           size="xs"
@@ -164,6 +177,7 @@ export function NearMe({
             Estação mais próxima:{" "}
             {shortName(closest.station.name, closest.station.city)}, a{" "}
             {KM.format(closest.km)} km.
+            {note && ` ${note.spoken}`}
             {closestFlood &&
               ` Alagamento mais próximo: ${closestFlood.flood.street}, ${floodDistance(closestFlood)}.`}
             {spokenNote && ` ${spokenNote}`}
@@ -202,13 +216,21 @@ export function NearMe({
               {near.unplaced ? ` e ${unplacedText(near.unplaced)}` : ""}.
             </Text>
           )}
-          <Title order={2} size="h6">
-            Estações mais próximas
-          </Title>
         </Stack>
       )}
-      {near &&
-        stationRows(near.stations.slice(0, SHOWN), "Estações mais próximas")}
+      {near && (
+        <Stack gap={4}>
+          <Title order={2} size="h6">
+            Estações mais próximas · {windowText(w)}
+          </Title>
+          {note && (
+            <Text size="xs" fw={600}>
+              {note.text}
+            </Text>
+          )}
+          {stationRows(near.stations.slice(0, SHOWN), "Estações mais próximas")}
+        </Stack>
+      )}
       {moreStations.length > 0 && (
         <Fold
           summary={stationsText(moreStations.length)}

@@ -9,6 +9,8 @@ import {
 } from "~/features/floods/text";
 import type { NearMeResult } from "../near-me";
 import type { Flood, Station } from "../schemas";
+import { rainNote } from "../view";
+import type { RainWindow } from "../windows";
 import { NearMe } from "./NearMe";
 
 const station: Station = {
@@ -42,6 +44,10 @@ type Ok = Extract<NearMeResult, { kind: "ok" }>;
 const render = (
   near: Partial<Ok> | null,
   floodTexts: React.ComponentProps<typeof NearMe>["floodTexts"],
+  {
+    w = 1,
+    note = null,
+  }: { w?: RainWindow; note?: ReturnType<typeof rainNote> } = {},
 ) =>
   renderToStaticMarkup(
     <MantineProvider>
@@ -58,6 +64,8 @@ const render = (
         }
         onPosition={() => {}}
         onClose={() => {}}
+        window={w}
+        rainNote={note}
         above={<i>ACIMA</i>}
         valueOf={() => "0 mm"}
         selected={undefined}
@@ -148,6 +156,49 @@ describe("NearMe", () => {
     expect(open.split(COVERAGE)).toHaveLength(3);
     expect(open).toContain(problem);
     expect(open).toContain("2 alagamentos sem local no mapa");
+  });
+
+  it("names the window of the rain, with or without floods", () => {
+    const texts = { problem: null, spoken: null, none: null };
+    for (const floodTexts of [texts, undefined]) {
+      expect(render({}, floodTexts)).toContain(
+        "Estações mais próximas · última 1 h<",
+      );
+      expect(render({}, floodTexts, { w: 24 })).toContain(
+        "Estações mais próximas · últimas 24 h<",
+      );
+    }
+  });
+
+  it("says beside the rain that it is old, or that a refresh failed", () => {
+    const nowMs = Date.parse("2026-12-22T21:00:00Z");
+    const stations = ["1", "2", "3"].map((id) => ({
+      station: { ...station, id },
+      km: 1,
+    }));
+    for (const [snapshotAt, failed, text, spoken] of [
+      [
+        "2026-12-22T19:00:00.000Z",
+        false,
+        "Chuva desatualizada: última coleta há 2 h.",
+        "Chuva desatualizada.",
+      ],
+      [
+        "2026-12-22T20:50:00.000Z",
+        true,
+        "A última atualização falhou. Chuva de há 10 min.",
+        "A última atualização da chuva falhou.",
+      ],
+    ] as const) {
+      const note = rainNote({ snapshotAt, sources: [] }, failed, nowMs);
+      const html = render({ stations }, undefined, { note });
+      const at = html.indexOf(text);
+      expect(at).toBeGreaterThan(html.indexOf("Estações mais próximas ·"));
+      expect(at).toBeLessThan(html.indexOf("0 mm"));
+      const live = html.slice(html.indexOf("aria-live"), html.indexOf("<h2"));
+      expect(live).toContain(spoken);
+      expect(live).not.toContain("há ");
+    }
   });
 
   it("can be closed, and keeps what was chosen above the results", () => {

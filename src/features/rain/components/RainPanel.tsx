@@ -35,6 +35,7 @@ import type { Flood, LevelStation, NowResponse, Station } from "../schemas";
 import {
   type Band,
   formatAgo,
+  isFailing,
   isStale,
   rainOf,
   visibleStations,
@@ -97,31 +98,22 @@ function Age({ data, nowMs }: { data: NowResponse; nowMs: number }) {
   );
 }
 
-/** The chosen flood, for when the near-me results push the list away. */
-function ChosenFlood({
-  flood,
-  nowMs,
-  onSelect,
+/** What was chosen, above the near-me results: scrolled to when asked. */
+function Chosen({
+  id,
   reveal,
+  children,
 }: {
-  flood: Flood;
-  nowMs: number;
-  onSelect: (id: string | undefined) => void;
-  reveal: Props["revealFlood"];
+  id: string;
+  reveal: Props["reveal"];
+  children: ReactNode;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (reveal?.above && reveal.id === flood.id)
+    if (reveal?.above && reveal.id === id)
       ref.current?.scrollIntoView({ block: "nearest" });
-  }, [reveal, flood.id]);
-  return (
-    <div ref={ref}>
-      <Title order={2} size="h6">
-        Alagamento escolhido
-      </Title>
-      <FloodRow flood={flood} nowMs={nowMs} selected onSelect={onSelect} />
-    </div>
-  );
+  }, [reveal, id]);
+  return <div ref={ref}>{children}</div>;
 }
 
 type Props = {
@@ -155,43 +147,25 @@ type Props = {
   onShowFloods: (on: boolean) => void;
   flood: string | undefined;
   onFlood: (id: string | undefined) => void;
-  /** The flood tapped on the map, and where the panel scrolls to it. */
-  revealFlood: { id: string; above: boolean } | null;
+  /** Lets go of `chosenFlood`, whose row then goes away. */
+  onReleaseFlood: () => void;
+  /**
+   * What was chosen on the map or in the near-me results, and whether the
+   * panel scrolls to it above those or in its own list.
+   */
+  reveal: { id: string; above: boolean } | null;
 };
 
-function Readings({
+/** The map's legend. */
+function Legend({
   data,
   window: w,
-  valueOf,
-  selected,
-  onSelect,
   showLevels,
   onShowLevels,
-  showAreas,
-  onShowAreas,
-  areasFailed,
-  onRetryAreas,
   nowMs,
-}: Pick<
-  Props,
-  | "window"
-  | "valueOf"
-  | "selected"
-  | "onSelect"
-  | "showLevels"
-  | "onShowLevels"
-  | "showAreas"
-  | "onShowAreas"
-  | "areasFailed"
-  | "onRetryAreas"
-  | "nowMs"
-> & {
+}: Pick<Props, "window" | "showLevels" | "onShowLevels" | "nowMs"> & {
   data: NowResponse;
 }) {
-  const switchRef = useRef<HTMLInputElement>(null);
-  const visible = visibleStations(data.stations, w);
-  const silent = visible.filter((s) => rainOf(s, w) === null).length;
-  const top = wettest(visible, w, TOP);
   return (
     <>
       <SimpleGrid cols={2} spacing="xs" verticalSpacing={4}>
@@ -214,64 +188,92 @@ function Readings({
           {showLevels && <LevelLegend levels={data.levels} nowMs={nowMs} />}
         </Stack>
       )}
+    </>
+  );
+}
 
-      <Stack gap={6}>
-        <Switch
-          ref={switchRef}
-          size="sm"
-          label="Áreas de inundação estimadas"
-          checked={showAreas}
-          onChange={(e) => onShowAreas(e.currentTarget.checked)}
-        />
-        {/* Always there, or a screen reader may miss the message. */}
-        <div role="status">
-          {showAreas && areasFailed && (
-            <Group gap={6} wrap="nowrap" align="flex-start">
-              <WarningCircleIcon
-                size={16}
-                weight="bold"
-                style={{ flexShrink: 0 }}
-                aria-hidden
-              />
-              <Text size="xs" fw={600}>
-                {AREAS_FAILED}
-              </Text>
-            </Group>
-          )}
-        </div>
+/** The estimated areas need no readings, so this shows without them too. */
+function AreasSwitch({
+  showAreas,
+  onShowAreas,
+  areasFailed,
+  onRetryAreas,
+}: Pick<Props, "showAreas" | "onShowAreas" | "areasFailed" | "onRetryAreas">) {
+  const switchRef = useRef<HTMLInputElement>(null);
+  return (
+    <Stack gap={6}>
+      <Switch
+        ref={switchRef}
+        size="sm"
+        label="Áreas de inundação estimadas"
+        checked={showAreas}
+        onChange={(e) => onShowAreas(e.currentTarget.checked)}
+      />
+      {/* Always there, or a screen reader may miss the message. */}
+      <div role="status">
         {showAreas && areasFailed && (
-          <Button
-            variant="light"
-            size="xs"
-            onClick={() => {
-              onRetryAreas();
-              // This button goes at once, and would take the focus with it.
-              switchRef.current?.focus();
-            }}
-          >
-            Carregar as áreas de novo
-          </Button>
-        )}
-        {showAreas && (
           <Group gap={6} wrap="nowrap" align="flex-start">
-            <Box
-              w={16}
-              h={12}
-              mt={3}
-              style={{
-                flexShrink: 0,
-                borderRadius: 2,
-                background: `light-dark(${areaFill("light")}, ${areaFill("dark")})`,
-              }}
+            <WarningCircleIcon
+              size={16}
+              weight="bold"
+              style={{ flexShrink: 0 }}
+              aria-hidden
             />
-            <Text size="xs" c="dimmed">
-              {AREAS_NOTE}
-              {!WHOLE_CITY && ` ${AREAS_LIMIT}`}
+            <Text size="xs" fw={600}>
+              {AREAS_FAILED}
             </Text>
           </Group>
         )}
-      </Stack>
+      </div>
+      {showAreas && areasFailed && (
+        <Button
+          variant="light"
+          size="xs"
+          onClick={() => {
+            onRetryAreas();
+            // This button goes at once, and would take the focus with it.
+            switchRef.current?.focus();
+          }}
+        >
+          Carregar as áreas de novo
+        </Button>
+      )}
+      {showAreas && (
+        <Group gap={6} wrap="nowrap" align="flex-start">
+          <Box
+            w={16}
+            h={12}
+            mt={3}
+            style={{
+              flexShrink: 0,
+              borderRadius: 2,
+              background: `light-dark(${areaFill("light")}, ${areaFill("dark")})`,
+            }}
+          />
+          <Text size="xs" c="dimmed">
+            {AREAS_NOTE}
+            {!WHOLE_CITY && ` ${AREAS_LIMIT}`}
+          </Text>
+        </Group>
+      )}
+    </Stack>
+  );
+}
 
+function Wettest({
+  data,
+  window: w,
+  valueOf,
+  selected,
+  onSelect,
+}: Pick<Props, "window" | "valueOf" | "selected" | "onSelect"> & {
+  data: NowResponse;
+}) {
+  const visible = visibleStations(data.stations, w);
+  const silent = visible.filter((s) => rainOf(s, w) === null).length;
+  const top = wettest(visible, w, TOP);
+  return (
+    <>
       <Stack gap={4}>
         <Title order={2} size="h6">
           Onde mais choveu
@@ -320,11 +322,17 @@ export function RainPanel({
   onShowFloods,
   flood,
   onFlood,
-  revealFlood,
-  ...readings
+  onReleaseFlood,
+  reveal,
+  selected,
+  onSelect,
+  valueOf,
+  showLevels,
+  onShowLevels,
+  ...areas
 }: Props) {
   const levelNote =
-    data?.levels && readings.selected && "trend" in readings.selected
+    data?.levels && selected && "trend" in selected
       ? levelsProblem(data.levels.status, nowMs)
       : null;
   const warningsRef = useRef<HTMLElement>(null);
@@ -356,26 +364,33 @@ export function RainPanel({
         </Group>
       </UnstyledButton>
     ),
-    readings.selected && (
-      <StationDetails key="station" station={readings.selected} />
+    selected && (
+      <Chosen key="station" id={selected.id} reveal={reveal}>
+        <StationDetails station={selected} />
+      </Chosen>
     ),
     // With the layer on, its legend says so.
-    levelNote && !readings.showLevels && (
+    levelNote && !showLevels && (
       <Text key="level" size="xs" fw={600}>
         {levelNote}
       </Text>
     ),
     nearOpen && chosenFlood && (
-      <ChosenFlood
-        key="flood"
-        flood={chosenFlood}
-        nowMs={nowMs}
-        onSelect={onFlood}
-        reveal={revealFlood}
-      />
+      <Chosen key="flood" id={chosenFlood.id} reveal={reveal}>
+        <Title order={2} size="h6">
+          Alagamento escolhido
+        </Title>
+        <FloodRow
+          flood={chosenFlood}
+          nowMs={nowMs}
+          selected
+          onSelect={onReleaseFlood}
+        />
+      </Chosen>
     ),
   ].filter(Boolean);
-  const failing = refreshFailed || data?.sources.some((s) => s.failing);
+  /** With readings to show. */
+  const full = !error && data?.snapshotAt ? data : undefined;
   return (
     <Paper
       shadow="md"
@@ -444,11 +459,11 @@ export function RainPanel({
                   onShown={onShowFloods}
                   selected={flood}
                   onSelect={onFlood}
-                  reveal={revealFlood?.above ? null : revealFlood}
+                  reveal={reveal?.above ? null : reveal}
                 />
               )}
               <Age data={data} nowMs={nowMs} />
-              {failing && (
+              {isFailing(data, refreshFailed) && (
                 <Group gap={6} wrap="nowrap">
                   <WarningCircleIcon size={16} weight="bold" aria-hidden />
                   <Text size="xs" fw={600}>
@@ -469,8 +484,24 @@ export function RainPanel({
                 ]}
                 aria-label="Chuva acumulada nas últimas"
               />
-              <Readings data={data} window={w} nowMs={nowMs} {...readings} />
+              <Legend
+                data={data}
+                window={w}
+                nowMs={nowMs}
+                showLevels={showLevels}
+                onShowLevels={onShowLevels}
+              />
             </>
+          )}
+          <AreasSwitch {...areas} />
+          {full && (
+            <Wettest
+              data={full}
+              window={w}
+              valueOf={valueOf}
+              selected={selected}
+              onSelect={onSelect}
+            />
           )}
 
           <Text size="xs" c="dimmed">

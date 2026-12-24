@@ -31,6 +31,7 @@ import {
   activeText,
   COVERAGE,
   floodsProblem,
+  ICON_LABELS,
   LINE_MEANING,
   noEndText,
   unplacedText,
@@ -48,12 +49,6 @@ const MAP_FALLBACK = (
     <Loader aria-label="Carregando mapa" />
   </Center>
 );
-const LABELS: Record<FloodIcon, string> = {
-  impassable: "Intransitável",
-  passable: "Transitável",
-  unknown: "Sem horário de fim",
-  ended: "Encerrado",
-};
 
 function OtherDays({ day, nowMs }: { day: string; nowMs: number }) {
   const { before, after } = neighbours(day, nowMs);
@@ -109,7 +104,7 @@ function Legend({ floods, nowMs }: { floods: Flood[]; nowMs: number }) {
               {forms.map((street) => (
                 <FloodMark key={String(street)} icon={icon} street={street} />
               ))}
-              <Text size="xs">{LABELS[icon]}</Text>
+              <Text size="xs">{ICON_LABELS[icon]}</Text>
             </Group>
           ))}
       </Group>

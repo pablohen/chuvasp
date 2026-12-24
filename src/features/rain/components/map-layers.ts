@@ -363,7 +363,7 @@ const AREA_PREFIX = "flood-area";
 /** The source, and the layer, of one of the images. */
 export const areaSource = (name: string, detail: boolean) =>
   `${AREA_PREFIX}-${name}-${detail ? "detail" : "overview"}`;
-export const isAreaSource = (id: string | undefined) =>
+export const isAreaSource = (id: string | undefined): id is string =>
   id?.startsWith(AREA_PREFIX) ?? false;
 
 /** What `syncFloodAreas` needs of a map. */
@@ -464,6 +464,69 @@ export function syncFloodAreas(
         map.getSource(detail) && drawn.has(detail) ? "none" : "visible",
       );
   }
+}
+
+type AreaEvent = { sourceId?: string; sourceDataType?: string };
+/** What `controlFloodAreas` needs of a map. */
+export type LiveAreaMap = AreaMap & {
+  on(
+    type: "moveend" | "style.load" | "sourcedata" | "render" | "error",
+    listener: (event: AreaEvent) => void,
+  ): { unsubscribe(): void };
+};
+
+/**
+ * Keeps the areas on the map while the view and the style change, and reports
+ * whether an image failed. Returns how to take them off again; with a map
+ * that was removed, images and all, pass true.
+ */
+export function controlFloodAreas(
+  map: LiveAreaMap,
+  {
+    scheme,
+    onFailed,
+  }: { scheme: () => Scheme; onFailed: (failed: boolean) => void },
+): (gone?: boolean) => void {
+  const drawn = new Set<string>();
+  const failed = new Set<string>();
+  let changed = false;
+  const sync = () => {
+    changed = false;
+    syncFloodAreas(map, scheme(), true, drawn);
+    for (const ids of [drawn, failed])
+      for (const id of ids) if (!map.getSource(id)) ids.delete(id);
+    onFailed(failed.size > 0);
+  };
+  const subscriptions = [
+    map.on("moveend", sync),
+    // A new style starts without the images.
+    map.on("style.load", () => {
+      drawn.clear();
+      failed.clear();
+      sync();
+    }),
+    map.on("sourcedata", ({ sourceId, sourceDataType }) => {
+      if (sourceDataType !== "idle" || !isAreaSource(sourceId)) return;
+      drawn.add(sourceId);
+      changed = true;
+    }),
+    // "idle" comes while MapLibre draws, so the overview is hidden after that:
+    // for one frame both show, and their overlap is darker.
+    map.on("render", () => {
+      if (changed) sync();
+    }),
+    map.on("error", ({ sourceId }) => {
+      if (!isAreaSource(sourceId)) return;
+      failed.add(sourceId);
+      onFailed(true);
+    }),
+  ];
+  sync();
+  return (gone = false) => {
+    for (const subscription of subscriptions) subscription.unsubscribe();
+    onFailed(false);
+    if (!gone) syncFloodAreas(map, scheme(), false, drawn);
+  };
 }
 
 type Pixel = { x: number; y: number };

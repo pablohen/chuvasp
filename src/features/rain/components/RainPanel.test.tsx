@@ -8,7 +8,7 @@ import { RainPanel } from "./RainPanel";
 const at = "2026-12-22T21:00:00.000Z";
 type Areas = Pick<
   ComponentProps<typeof RainPanel>,
-  "showAreas" | "areasFailed" | "nearOpen" | "chosenFlood" | "data"
+  "showAreas" | "areasFailed" | "nearOpen" | "chosenFlood" | "data" | "error"
 >;
 const render = (props: Partial<Areas> = {}) =>
   renderToStaticMarkup(
@@ -53,7 +53,8 @@ const render = (props: Partial<Areas> = {}) =>
         onShowFloods={() => {}}
         flood={undefined}
         onFlood={() => {}}
-        revealFlood={null}
+        onReleaseFlood={() => {}}
+        reveal={null}
         {...props}
       />
     </MantineProvider>,
@@ -141,6 +142,28 @@ describe("RainPanel", () => {
     expect(render()).toContain(LABEL);
     expect(render()).not.toContain("Estimativa da Prefeitura");
     expect(render({ showAreas: true })).toContain(NOTE);
+  });
+
+  it("keeps the areas' switch and note without readings", () => {
+    const empty = {
+      generatedAt: at,
+      snapshotAt: null,
+      stations: [],
+      sources: [],
+    };
+    for (const props of [
+      { data: undefined, error: new Error("HTTP 500") },
+      { data: undefined },
+      { data: empty },
+    ]) {
+      const off = render(props);
+      expect(off).toContain("Áreas de inundação estimadas");
+      expect(off).not.toContain("Estimativa da Prefeitura");
+      const on = render({ ...props, showAreas: true, areasFailed: true });
+      expect(on).toContain("Estimativa da Prefeitura");
+      expect(on).toContain("Só nas bacias já estudadas pela Prefeitura.");
+      expect(on).toContain("Carregar as áreas de novo");
+    }
   });
 
   it("says when an image of them failed, only while they show", () => {

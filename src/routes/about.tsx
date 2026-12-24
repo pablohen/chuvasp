@@ -177,6 +177,11 @@ function AboutPage() {
             pedidos são dessa região. O OpenFreeMap não recebe a sua posição
             exata.
           </Text>
+          <Text>
+            Com as áreas de inundação estimadas ligadas, seu navegador também
+            pede ao ChuvaSP as imagens da região que você vê. De perto, cada uma
+            cobre cerca de 24 por 37 km.
+          </Text>
         </Section>
       </Stack>
     </ContentPage>

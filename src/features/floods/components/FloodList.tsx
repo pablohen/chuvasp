@@ -2,12 +2,13 @@ import { Group, SimpleGrid, Stack, Switch, Text, Title } from "@mantine/core";
 import { WarningCircleIcon } from "@phosphor-icons/react";
 import { useEffect, useMemo, useRef } from "react";
 import type { Flood, NowResponse } from "~/features/rain/schemas";
-import type { FloodIcon } from "../icons";
+import { FLOOD_ICONS } from "../icons";
 import {
   activeText,
   COVERAGE,
   endedText,
   floodsProblem,
+  ICON_LABELS,
   LINE_MEANING,
   noEndText,
   noFloodsText,
@@ -19,12 +20,6 @@ import { Fold } from "./Fold";
 import { groupFloods } from "./floods";
 
 const FOLD_OVER = 5;
-const LEGEND: [FloodIcon, string][] = [
-  ["impassable", "Intransitável"],
-  ["passable", "Transitável"],
-  ["unknown", "Sem horário de fim"],
-  ["ended", "Encerrado"],
-];
 
 /** Today's floods. Choosing one shows it on the map. */
 export function FloodList({
@@ -134,11 +129,11 @@ export function FloodList({
           />
           {shown && (
             <SimpleGrid cols={2} spacing="xs" verticalSpacing={4}>
-              {LEGEND.map(([icon, label]) => (
+              {[...FLOOD_ICONS].reverse().map((icon) => (
                 <Group key={icon} gap={6} wrap="nowrap">
                   <FloodMark icon={icon} />
                   <FloodMark icon={icon} street />
-                  <Text size="xs">{label}</Text>
+                  <Text size="xs">{ICON_LABELS[icon]}</Text>
                 </Group>
               ))}
             </SimpleGrid>

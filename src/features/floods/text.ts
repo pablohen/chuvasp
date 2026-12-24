@@ -2,6 +2,7 @@ import type { Flood, SourceStatus } from "~/features/rain/schemas";
 import { formatAgo, isStale } from "~/features/rain/view";
 import { shortMoment } from "~/lib/dates";
 import { floodPhase } from "./active";
+import type { FloodIcon } from "./icons";
 
 /** Always beside the list: a street missing from it may still be flooded. */
 export const COVERAGE =
@@ -10,6 +11,13 @@ export const APPROXIMATE =
   "Local aproximado: o ponto exato nesta rua não é conhecido.";
 /** The legend's word on lines. */
 export const LINE_MEANING = "Linha: o ponto exato na rua não é conhecido.";
+/** The legend's words, also on a day's page. */
+export const ICON_LABELS: Record<FloodIcon, string> = {
+  impassable: "Intransitável",
+  passable: "Transitável",
+  unknown: "Sem horário de fim",
+  ended: "Encerrado",
+};
 export const UNPLACED = "Sem local no mapa";
 
 const BRT = { timeZone: "America/Sao_Paulo" } as const;

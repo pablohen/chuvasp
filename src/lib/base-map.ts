@@ -34,10 +34,7 @@ const plainStyle = (scheme: Scheme): StyleSpecification => ({
   ],
 });
 
-/**
- * A map on OpenFreeMap's style, or a plain one if that fails. Browser-only.
- * `RainMap` still sets up its own the same way.
- */
+/** A map on OpenFreeMap's style, or a plain one if that fails. Browser-only. */
 export function createBaseMap({
   scheme: initial,
   credits,
@@ -63,6 +60,7 @@ export function createBaseMap({
     locale: {
       "NavigationControl.ZoomIn": "Aproximar",
       "NavigationControl.ZoomOut": "Afastar",
+      "Popup.Close": "Fechar",
     },
   });
   map.addControl(new NavigationControl({ showCompass: false }), "top-right");
@@ -72,11 +70,13 @@ export function createBaseMap({
   map.on("load", () => {
     cancelAutoHide = autoHideAttribution(map.getContainer());
   });
-  map.on("error", () => {
-    // Once a style is in, errors are single tiles: nothing to replace.
-    if (styled) return;
+  map.on("error", (event) => {
+    // Once a style is in, errors are single tiles or images: nothing to
+    // replace. While one loads, those of the style before it name their source.
+    if (styled || "sourceId" in event) return;
     styled = true;
     onPlain(true);
+    // The style that failed can't be compared with: MapLibre would warn.
     map.setStyle(plainStyle(scheme), { diff: false });
   });
   // Not "load", which waits for every basemap tile.
