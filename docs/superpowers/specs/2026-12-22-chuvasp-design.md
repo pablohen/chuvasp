@@ -66,6 +66,8 @@ What the check showed:
 
 **Area covered:** the 39 municipalities of the São Paulo metro area, matched by IBGE code, not by the box used above.
 
+> Changed on 2026-12-24: the [whole state plan](../plans/2026-12-24-whole-state.md) replaces this area with all 645 cities of the state.
+
 **Times:** store UTC and show `America/Sao_Paulo`. SIBH sends UTC. CGE times are local. INMET sends a date plus a separate local time, which must be combined. CEMADEN's timezone is unlabelled and must be confirmed before showing alert times.
 
 ## How it works
