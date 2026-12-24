@@ -15,6 +15,7 @@ Built with TanStack Start, Mantine, MapLibre GL and MongoDB, on Bun.
 - The flood history since 1 January 2025, day by day, with the streets reported most often.
 - An optional layer with the city's estimate of what a once-in-100-years rain would flood.
 - A station's last 24 hours.
+- On each city's page, this month's and last month's rain at its stations, beside an estimate of the usual.
 - A search for stations, rivers and cities, which also stays in the browser.
 - Stations that sent nothing, drawn differently from stations that measured no rain.
 - How old the data is, and whether the last collection failed.
@@ -27,6 +28,8 @@ Two other sets of files are adapted from [GeoSampa](https://geosampa.prefeitura.
 
 - `public/flood-areas/*.png`: the estimated flood areas, painted into images. `bun scripts/build-flood-areas.ts` rebuilds them from the pages kept in `.cache/flood-areas`; delete that folder to fetch the areas again, which takes 22 slow requests.
 - `src/features/floods/subprefectures.json`: the borders of the subprefectures, simplified. `bun scripts/build-streets.ts` rebuilds it too, from `.cache/subprefectures.json`.
+
+`src/features/month/normals.generated.js`, the usual rain of each month, is adapted from [CHIRPS v3](https://www.chc.ucsb.edu/data/chirps3), Climate Hazards Center, UC Santa Barbara, available under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The data was averaged over 1991–2020 and adjusted to what rain gauges usually catch. `bun scripts/build-normals.ts` rebuilds it.
 
 The city borders in `public/city-shapes.json`, and the cities and regions in `src/features/area/cities.json`, come from [IBGE](https://servicodados.ibge.gov.br/api/docs/), simplified. `bun scripts/build-cities.ts` rebuilds them.
 

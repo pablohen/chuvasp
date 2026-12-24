@@ -37,6 +37,7 @@ import {
   regionTitle,
   WARNINGS_UNKNOWN,
 } from "../text";
+import { CityMonth } from "./CityMonth";
 import classes from "./CityPage.module.css";
 
 const WINDOWS: RainWindow[] = [1, 6, 24];
@@ -100,15 +101,10 @@ function namesOf(stations: Station[]): string[] {
   );
 }
 
-function RainTable({
-  rows,
-  nowMs,
-}: {
-  /** `km` only for other cities' stations. */
-  rows: { station: Station; km?: number }[];
-  nowMs: number;
-}) {
-  const names = namesOf(rows.map((r) => r.station));
+/** `place` only for other cities' stations. */
+type RainRow = { station: Station; name: string; place?: string };
+
+function RainTable({ rows, nowMs }: { rows: RainRow[]; nowMs: number }) {
   return (
     // Fixed: long names wrap instead of widening the table past the screen.
     <Table layout="fixed" maw={720} horizontalSpacing={4} verticalSpacing="xs">
@@ -123,17 +119,13 @@ function RainTable({
         </Table.Tr>
       </Table.Thead>
       <Table.Tbody>
-        {rows.map(({ station: s, km }, i) => (
+        {rows.map(({ station: s, name, place }) => (
           <Table.Tr key={s.id}>
             <Table.Th scope="row" px={0} fw={400} style={TOP}>
               <Text size="sm" fw={600}>
-                {names[i]}
+                {name}
               </Text>
-              {km !== undefined && (
-                <Text size="xs">
-                  {s.city} · {distanceText(km)}
-                </Text>
-              )}
+              {place && <Text size="xs">{place}</Text>}
               <Text size="xs" c="dimmed">
                 Última leitura {momentText(s.lastAt, nowMs)}
                 {s.gap >= DAILY_GAP && ". Envia uma leitura por dia."}
@@ -173,6 +165,19 @@ function RainTable({
 const byRain = (a: Station, b: Station) =>
   (b.h24 ?? -1) - (a.h24 ?? -1) || a.name.localeCompare(b.name, "pt-BR");
 
+/** The city's stations, or the nearest ones when it has none. */
+function rainRows({ stations, nearest }: CityResponse): RainRow[] {
+  const rows: { station: Station; place?: string }[] =
+    stations.length > 0
+      ? [...stations].sort(byRain).map((station) => ({ station }))
+      : nearest.map(({ station, km }) => ({
+          station,
+          place: `${station.city} · ${distanceText(km)}`,
+        }));
+  const names = namesOf(rows.map((r) => r.station));
+  return rows.map((row, i) => ({ ...row, name: names[i] ?? "" }));
+}
+
 function Rain({
   city,
   data,
@@ -182,9 +187,7 @@ function Rain({
   const { snapshotAt, stations, nearest } = data;
   const note = rainNote(data, refreshFailed, nowMs);
   const isOwn = stations.length > 0;
-  const rows = isOwn
-    ? [...stations].sort(byRain).map((station) => ({ station }))
-    : nearest;
+  const rows = rainRows(data);
   return (
     <Section id="rain" title="Chuva acumulada nas últimas horas">
       {!snapshotAt ? (
@@ -294,6 +297,27 @@ function Rivers({ city, data: { levels }, nowMs }: SectionProps) {
   );
 }
 
+function Month({ city, data, nowMs }: SectionProps) {
+  if (!data.months) return null;
+  return (
+    <Section id="month" title="Chuva do mês">
+      {data.stations.length === 0 && (
+        <Text size="sm">{noStationText(city.name, true)}</Text>
+      )}
+      <CityMonth
+        rows={rainRows(data).map(({ station, name, place }) => ({
+          id: station.id,
+          name,
+          place,
+        }))}
+        months={data.months}
+        nowMs={nowMs}
+        labelledBy="month"
+      />
+    </Section>
+  );
+}
+
 /** Only the capital's floods are known. */
 function Floods({ city }: { city: City }) {
   return (
@@ -388,6 +412,8 @@ export function CityPage({
           <Warnings city={city} data={data} nowMs={nowMs} />
           <Rivers city={city} data={data} nowMs={nowMs} />
           <Floods city={city} />
+          {/* Last: it is about the past, and long in the capital. */}
+          <Month city={city} data={data} nowMs={nowMs} />
         </>
       ) : (
         <Failed retrying={retrying} onRetry={onRetry} />

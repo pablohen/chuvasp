@@ -259,9 +259,26 @@ describe("/about", () => {
       "https://openmaptiles.org/",
       "https://openfreemap.org/",
       "https://creativecommons.org/licenses/by-sa/4.0/deed.pt-br",
+      "https://www.chc.ucsb.edu/data/chirps3",
+      "https://creativecommons.org/licenses/by/4.0/",
     ])
       expect(html).toContain(`href="${url}"`);
     expect(text).toContain("limites das subprefeituras");
+    expect(text).toContain("CHIRPS v3");
+    expect(text).toContain("Climate Hazards Center, UC Santa Barbara");
+    expect(text).toMatch(/calculou a média .* e a ajustou/);
+  });
+
+  it("says how the usual rain is estimated, and where it is weak", () => {
+    expect(text).toContain("O usual de cada mês é uma estimativa");
+    expect(text).toContain("em quase todo o litoral e na serra");
+    expect(text).not.toMatch(/média histórica|normal climatológica/i);
+  });
+
+  it("says that opening a city's page tells the server which", () => {
+    expect(text).toContain(
+      "a página de uma cidade, o ChuvaSP recebe o nome dela",
+    );
   });
 
   it("says who learns which region is on the map", () => {

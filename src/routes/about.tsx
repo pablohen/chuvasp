@@ -107,6 +107,17 @@ function AboutPage() {
               imagens.
             </List.Item>
             <List.Item>
+              <Out href="https://www.chc.ucsb.edu/data/chirps3">CHIRPS v3</Out>,
+              Climate Hazards Center, UC Santa Barbara (
+              <Out href="https://creativecommons.org/licenses/by/4.0/">
+                CC BY 4.0
+              </Out>
+              ): a chuva de cada mês, estimada a partir de satélites e
+              pluviômetros. O ChuvaSP calculou a média de 1991 a 2020 no estado
+              e a ajustou ao que os pluviômetros costumam medir. É o “usual” das
+              páginas das cidades.
+            </List.Item>
+            <List.Item>
               <Out href="https://www.openstreetmap.org/copyright">
                 OpenStreetMap
               </Out>
@@ -141,6 +152,13 @@ function AboutPage() {
               Longe das estações, a chuva pode ser outra: metade dos municípios
               fica a mais de 11 km da mais próxima. O painel diz quando uma
               cidade não tem estação.
+            </List.Item>
+            <List.Item>
+              O usual de cada mês é uma estimativa para áreas de cerca de 5 km
+              de lado, não uma medição de cada estação. Onde a chuva muda muito
+              em poucos quilômetros, como em quase todo o litoral e na serra,
+              ele pode errar bastante: ali, o ChuvaSP mostra os números sem
+              compará-los.
             </List.Item>
             <List.Item>
               Fora da capital, o ChuvaSP não tem dados de ruas alagadas. Isso
@@ -191,6 +209,10 @@ function AboutPage() {
             região em que você está. O texto das buscas também fica no
             navegador. Já a região que você escolhe, ou a da cidade que você
             abre na busca, fica no endereço da página.
+          </Text>
+          <Text>
+            Quando você abre a página de uma cidade, o ChuvaSP recebe o nome
+            dela, como todo site recebe o endereço das páginas que você abre.
           </Text>
           <Text>
             O mapa de fundo é baixado do OpenFreeMap, que recebe do seu

@@ -9,8 +9,9 @@ import { type City, cityNamed } from "~/features/area/cities";
 import { NO_FLOOD_DATA } from "~/features/floods/text";
 import { NO_RISK_JUDGEMENT } from "~/features/levels/text";
 import type { LevelStation, Station, Warning } from "~/features/rain/schemas";
+import { USUAL_NOTE } from "~/features/month/text";
 import { getRouter } from "~/router";
-import type { CityResponse } from "../schemas";
+import type { CityResponse, RainMonth } from "../schemas";
 import { CityPage } from "./CityPage";
 
 const AT = "2026-12-22T21:00:00.000Z";
@@ -357,6 +358,85 @@ describe("CityPage", () => {
         expect(text).toContain("Não foi possível consultar os níveis agora.");
         expect(text).not.toContain(NONE);
       }
+    });
+  });
+
+  describe("the month", () => {
+    const TITLE = "Chuva do mês";
+    const total = (rest: Partial<RainMonth["stations"][number]> = {}) => ({
+      id: "1",
+      mm: 96,
+      days: 21,
+      usual: 240,
+      rough: false,
+      suspect: false,
+      ...rest,
+    });
+    const december = (...stations: RainMonth["stations"]): RainMonth => ({
+      month: "2026-12",
+      until: "2026-12-21",
+      elapsed: 21,
+      length: 31,
+      stations,
+    });
+
+    it("has no section without a stored month", () => {
+      const text = textOf(page("Campinas"));
+      expect(text).not.toContain(TITLE);
+      expect(text).not.toContain("Usual");
+    });
+
+    it("shows this month and the last one, and what the usual is", () => {
+      const november: RainMonth = {
+        month: "2026-11",
+        until: "2026-11-30",
+        elapsed: 30,
+        length: 30,
+        stations: [total({ mm: 300, days: 30, usual: 150 })],
+      };
+      const text = textOf(
+        page("Campinas", { months: [december(total()), november] }),
+      );
+      const section = text.slice(text.indexOf(TITLE));
+      const parts = [
+        "|Taquaral|",
+        "|Dezembro até ontem: 96 mm, com dados de 21 de 21 dias. Usual para o mês inteiro: 240 mm.|",
+        "|Novembro: 300 mm, com dados de 30 de 30 dias. Usual para o mês: 150 mm. Acima do usual.|",
+        `|${USUAL_NOTE}|`,
+      ].map((words) => section.indexOf(words));
+      expect(parts).not.toContain(-1);
+      expect(parts).toEqual([...parts].sort((a, b) => a - b));
+    });
+
+    it("names the stations as the table does, and those without data too", () => {
+      const text = textOf(
+        page("Campinas", {
+          stations: [
+            station({ id: "1", owner: "CEMADEN" }),
+            station({ id: "2", owner: "IAC", h24: 1 }),
+          ],
+          months: [december(total())],
+        }),
+      );
+      const section = text.slice(text.indexOf(TITLE));
+      expect(section).toContain("|Taquaral (CEMADEN)|");
+      expect(section).toContain("|Taquaral (IAC)|");
+      expect(section).toContain("|Dezembro até ontem: sem dados.|");
+      expect(section.indexOf("CEMADEN")).toBeLessThan(section.indexOf("IAC"));
+    });
+
+    it("says where the nearest stations are when the city has none", () => {
+      const text = textOf(
+        page("Adamantina", {
+          stations: [],
+          nearest: [{ station: station({ city: "Lucélia" }), km: 12.3 }],
+          months: [december(total())],
+        }),
+      );
+      const section = text.slice(text.indexOf(TITLE));
+      expect(section).toContain("Lucélia · a 12 km");
+      expect(section).toContain("Dezembro até ontem: 96 mm");
+      expect(section).toContain("Nenhuma estação de chuva em Adamantina.");
     });
   });
 
