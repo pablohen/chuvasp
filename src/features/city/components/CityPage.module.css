@@ -1,0 +1,18 @@
+/* On phones, just enough for "102,4 mm" on one line. */
+.window {
+  width: 70px;
+}
+
+.value {
+  font-size: 13px;
+}
+
+@media (min-width: 48em) {
+  .window {
+    width: 96px;
+  }
+
+  .value {
+    font-size: inherit;
+  }
+}
