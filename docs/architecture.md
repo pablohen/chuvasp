@@ -83,7 +83,7 @@ Response types come from the Zod schemas in `src/features/rain/schemas.ts`, `src
 - The map draws every station. The region limits only the lists and the warnings (`src/features/area/scope.ts`).
 - `public/city-shapes.json`, about 50 KB compressed, loads when a warning is chosen or "Perto de mim" is used.
 - `/floods` and `/floods/:day` are the flood history. Only the day page loads the map library.
-- `/cities/:slug` is one city's page, and `/cities` lists all 645 by region. The panel links the chosen city to its page.
+- `/cities/:slug` is one city's page, and `/cities`, in the menu, lists all 645 by region, with a search box that filters them in the browser. The panel links the chosen city, and the city of the station tapped on the map, to their pages, but never while "Perto de mim" is open.
 - `/about` lists the sources, licences and limits.
 
 ### City pages

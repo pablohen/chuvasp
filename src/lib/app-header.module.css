@@ -22,14 +22,23 @@
   min-width: 0;
 }
 
-/* The logo stands for the name; its link still says it. */
-@container (max-width: 21rem) {
+/* On most phones the name has no room beside the drawing. */
+@container (max-width: 25rem) {
+  .logo {
+    display: none;
+  }
+}
+/* The drawing stands for the name; its link still says it. */
+@container (max-width: 23rem) {
+  .logo {
+    display: block;
+  }
   .name {
     display: none;
   }
 }
 /* With a very large font, the links scroll sideways instead of being cut. */
-@container (max-width: 16rem) {
+@container (max-width: 20rem) {
   .row {
     padding-inline: 8px;
   }

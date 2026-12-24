@@ -28,6 +28,7 @@ export function AppHeader() {
           >
             <Group gap={6} wrap="nowrap">
               <CloudRainIcon
+                className={classes.logo}
                 size={26}
                 weight="duotone"
                 color="var(--mantine-primary-color-filled)"
@@ -42,6 +43,7 @@ export function AppHeader() {
             <nav className={classes.nav} aria-label="Páginas">
               {(
                 [
+                  ["/cities", "Cidades"],
                   ["/floods", "Alagamentos"],
                   ["/about", "Sobre"],
                 ] as const

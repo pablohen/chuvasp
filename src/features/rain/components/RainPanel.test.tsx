@@ -1,5 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import { MantineProvider } from "@mantine/core";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
   createMemoryHistory,
   RouterContextProvider,
@@ -26,70 +27,73 @@ type Areas = Pick<
   | "scope"
   | "visitorCities"
   | "city"
+  | "selected"
   | "cityNote"
   | "warning"
   | "warningAreaFailed"
 >;
 const render = (props: Partial<Areas> = {}) =>
   renderToStaticMarkup(
-    <MantineProvider>
-      <RouterContextProvider router={router}>
-        <RainPanel
-          data={{
-            generatedAt: at,
-            snapshotAt: at,
-            stations: [],
-            sources: [],
-            floods: {
-              status: { lastSuccessAt: at, failing: false },
-              items: [],
-            },
-          }}
-          error={null}
-          refreshFailed={false}
-          loading={false}
-          onRetry={() => {}}
-          nowMs={Date.parse(at)}
-          window={1}
-          onWindowChange={() => {}}
-          valueOf={() => ""}
-          selected={undefined}
-          onSelect={() => {}}
-          nearMe={(above) => (
-            <>
-              <i>PERTO</i>
-              {above}
-              <i>RESULTADOS</i>
-            </>
-          )}
-          nearOpen={false}
-          visitorCities={[]}
-          city={undefined}
-          cityNote={null}
-          chosenFlood={undefined}
-          search={<i>BUSCA</i>}
-          showLevels={false}
-          onShowLevels={() => {}}
-          showAreas={false}
-          onShowAreas={() => {}}
-          areasFailed={false}
-          onRetryAreas={() => {}}
-          scope="grande-sao-paulo"
-          onScope={() => {}}
-          warning={undefined}
-          warningAreaFailed={false}
-          onRetryWarningArea={() => {}}
-          onWarning={() => {}}
-          showFloods
-          onShowFloods={() => {}}
-          flood={undefined}
-          onFlood={() => {}}
-          onReleaseFlood={() => {}}
-          reveal={null}
-          {...props}
-        />
-      </RouterContextProvider>
-    </MantineProvider>,
+    <QueryClientProvider client={new QueryClient()}>
+      <MantineProvider>
+        <RouterContextProvider router={router}>
+          <RainPanel
+            data={{
+              generatedAt: at,
+              snapshotAt: at,
+              stations: [],
+              sources: [],
+              floods: {
+                status: { lastSuccessAt: at, failing: false },
+                items: [],
+              },
+            }}
+            error={null}
+            refreshFailed={false}
+            loading={false}
+            onRetry={() => {}}
+            nowMs={Date.parse(at)}
+            window={1}
+            onWindowChange={() => {}}
+            valueOf={() => ""}
+            selected={undefined}
+            onSelect={() => {}}
+            nearMe={(above) => (
+              <>
+                <i>PERTO</i>
+                {above}
+                <i>RESULTADOS</i>
+              </>
+            )}
+            nearOpen={false}
+            visitorCities={[]}
+            city={undefined}
+            cityNote={null}
+            chosenFlood={undefined}
+            search={<i>BUSCA</i>}
+            showLevels={false}
+            onShowLevels={() => {}}
+            showAreas={false}
+            onShowAreas={() => {}}
+            areasFailed={false}
+            onRetryAreas={() => {}}
+            scope="grande-sao-paulo"
+            onScope={() => {}}
+            warning={undefined}
+            warningAreaFailed={false}
+            onRetryWarningArea={() => {}}
+            onWarning={() => {}}
+            showFloods
+            onShowFloods={() => {}}
+            flood={undefined}
+            onFlood={() => {}}
+            onReleaseFlood={() => {}}
+            reveal={null}
+            {...props}
+          />
+        </RouterContextProvider>
+      </MantineProvider>
+    </QueryClientProvider>,
   );
 
 const ok = { lastSuccessAt: at, failing: false };
@@ -266,6 +270,38 @@ describe("RainPanel", () => {
     );
     expect(render()).not.toContain('href="/cities/');
     expect(render({ city, nearOpen: true })).not.toContain('href="/cities/');
+  });
+
+  it("leads to the city of the station tapped on the map", () => {
+    const selected: Station = {
+      id: "1",
+      name: "Vila Rica",
+      owner: "CEMADEN",
+      city: "Campinas",
+      lat: -22.9,
+      lon: -47.06,
+      gap: 10,
+      lastAt: at,
+      h1: 0,
+      h6: 0,
+      h24: 0,
+    };
+    const LINK = /href="\/cities\/campinas"[^>]*>Ver a página de Campinas</g;
+    const html = render({ selected });
+    expect(html.match(LINK)).toHaveLength(1);
+    // Before the chart, or phones would hide it under the panel's edge.
+    expect(html.search(LINK)).toBeLessThan(html.indexOf("histórico"));
+    // Beside what is near the visitor, it would tell the server their city.
+    expect(render({ selected, nearOpen: true })).not.toContain(
+      'href="/cities/',
+    );
+    // Once is enough when that city was also searched for.
+    const city = cityNamed("Campinas");
+    expect(render({ selected, city }).match(LINK)).toHaveLength(1);
+    expect(render({ selected, city: cityNamed("Santos") })).toMatch(LINK);
+    expect(render({ selected: { ...selected, city: "?" } })).not.toContain(
+      'href="/cities/',
+    );
   });
 
   it("offers what is near right after the search", () => {
