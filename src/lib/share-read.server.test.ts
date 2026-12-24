@@ -1,4 +1,4 @@
-import { describe, expect, it } from "bun:test";
+import { afterEach, beforeEach, describe, expect, it, spyOn } from "bun:test";
 import { type Db, MongoClient } from "mongodb";
 import { shareRead } from "./share-read.server";
 
@@ -72,6 +72,64 @@ describe("shareRead", () => {
     await expect(old).rejects.toThrow("late");
     expect(await read(db, at(60_001))).toBe(2);
     expect(reads).toHaveLength(2);
+  });
+
+  describe("with a read that hangs", () => {
+    /** The real time, which goes on while the callers' `now` may stand still. */
+    let elapsed = 0;
+    let clock: ReturnType<typeof spyOn>;
+    beforeEach(() => {
+      elapsed = 0;
+      clock = spyOn(performance, "now").mockImplementation(() => elapsed);
+    });
+    afterEach(() => clock.mockRestore());
+
+    it("shares it for 5 s, then one new read", async () => {
+      const { reads, read } = source();
+      void read(db, at(0));
+      elapsed = 4_999;
+      void read(db, at(0));
+      expect(reads).toHaveLength(1);
+      elapsed = 5_000;
+      const later = [read(db, at(0)), read(db, at(1))];
+      expect(reads).toHaveLength(2);
+      reads[1]?.resolve(2);
+      expect(await Promise.all(later)).toEqual([2, 2]);
+    });
+
+    it("keeps the new copy, however the old read ends", async () => {
+      for (const fails of [false, true]) {
+        elapsed = 0;
+        const { reads, read } = source();
+        const stuck = read(db, at(0));
+        elapsed = 5_000;
+        const next = read(db, at(5_000));
+        if (fails) {
+          reads[0]?.reject(new Error("late"));
+          await expect(stuck).rejects.toThrow("late");
+        } else {
+          reads[0]?.resolve(1);
+          // Whoever waited still gets it.
+          expect(await stuck).toBe(1);
+        }
+        reads[1]?.resolve(2);
+        expect(await read(db, at(5_001))).toBe(2);
+        expect(await next).toBe(2);
+        expect(reads).toHaveLength(2);
+      }
+    });
+
+    it("keeps a slow one that ended for 60 s from its start", async () => {
+      const { reads, read } = source();
+      const slow = read(db, at(0));
+      elapsed = 8_000;
+      reads[0]?.resolve(1);
+      await slow;
+      expect(await read(db, at(59_999))).toBe(1);
+      expect(reads).toHaveLength(1);
+      void read(db, at(60_000));
+      expect(reads).toHaveLength(2);
+    });
   });
 
   it("keeps databases apart, and knows one by its name", () => {
