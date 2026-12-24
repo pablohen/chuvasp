@@ -1,4 +1,5 @@
 import type { Db } from "mongodb";
+import { cityNamed, isMetro } from "~/features/area/cities";
 import { loadFloods } from "~/features/floods/collect.server";
 import type { LevelDoc } from "~/features/levels/collect.server";
 import { loadWarnings } from "~/features/warnings/collect.server";
@@ -13,8 +14,18 @@ const statusOf = (source: SourceDoc | undefined): SourceStatus => ({
   failing: Boolean(source?.lastError),
 });
 
+/**
+ * "metro" is for tabs opened before 2026-12-24's release: they say that
+ * everything is in Greater São Paulo, and know only its city codes.
+ */
+export type NowArea = "metro" | "state";
+
 /** Everything the map shows, for GET /api/now. */
-export async function buildNow(db: Db, now: Date): Promise<NowResponse> {
+export async function buildNow(
+  db: Db,
+  now: Date,
+  area: NowArea,
+): Promise<NowResponse> {
   const recent = { lastAt: { $gte: new Date(now.getTime() - KEEP_SILENT_MS) } };
   const [snapshot, stations, levels, warnings, floods, sourceDocs] =
     await Promise.all([
@@ -27,11 +38,14 @@ export async function buildNow(db: Db, now: Date): Promise<NowResponse> {
     ]);
   const readings = new Map(snapshot?.readings.map((r) => [r.id, r]));
   const sources = new Map(sourceDocs.map((s) => [s._id, s]));
+  const isShown = ({ city }: { city: string }) =>
+    area === "state" || isMetro(cityNamed(city)?.code ?? "");
   return {
     generatedAt: now.toISOString(),
     snapshotAt: snapshot?.at.toISOString() ?? null,
-    stations: stations.map(
-      ({ _id, lastAt, brokenAt: _brokenAt, ...station }) => {
+    stations: stations
+      .filter(isShown)
+      .map(({ _id, lastAt, brokenAt: _brokenAt, ...station }) => {
         const r = readings.get(_id);
         return {
           id: _id,
@@ -41,18 +55,25 @@ export async function buildNow(db: Db, now: Date): Promise<NowResponse> {
           h6: r?.h6 ?? null,
           h24: r?.h24 ?? null,
         };
-      },
-    ),
+      }),
     sources: [{ id: "rain", ...statusOf(sources.get("rain")) }],
     levels: {
       status: statusOf(sources.get("levels")),
-      stations: levels.map(({ _id, lastAt, ...level }) => ({
+      stations: levels.filter(isShown).map(({ _id, lastAt, ...level }) => ({
         id: _id,
         ...level,
         lastAt: lastAt.toISOString(),
       })),
     },
-    warnings,
+    warnings: {
+      ...warnings,
+      items:
+        area === "state"
+          ? warnings.items
+          : warnings.items
+              .map((w) => ({ ...w, cities: w.cities.filter(isMetro) }))
+              .filter((w) => w.cities.length > 0),
+    },
     floods,
   };
 }

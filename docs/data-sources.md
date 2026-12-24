@@ -2,15 +2,16 @@
 
 What we learned about each source. We found no public documentation for the feeds of SIBH, INMET, Cemaden and CGE, so this comes from their real responses in December 2026. They can change without notice, and the parsers fail rather than guess.
 
-| Source          | Gives                   | Covers                                | Read                     |
-| --------------- | ----------------------- | ------------------------------------- | ------------------------ |
-| SIBH (SP Águas) | Rain and river levels   | State; we keep the 39 metro cities    | Every 15 min             |
-| INMET           | Weather warnings        | Brazil; we keep the metro cities      | Every 15 min             |
-| Cemaden         | Flood, landslide alerts | Brazil; we keep the metro cities      | Every 15 min             |
-| CGE             | Flooded streets         | City of São Paulo only                | Every 15 min             |
-| GeoSampa        | Flood areas, borders    | City of São Paulo; areas only in part | By hand, with `scripts/` |
-| OpenStreetMap   | Street names and shapes | City of São Paulo                     | By hand, with `scripts/` |
-| OpenFreeMap     | The basemap             | World                                 | By the browser           |
+| Source          | Gives                    | Covers                                | Read                     |
+| --------------- | ------------------------ | ------------------------------------- | ------------------------ |
+| SIBH (SP Águas) | Rain and river levels    | State of São Paulo, and a bit beyond  | Every 15 min             |
+| INMET           | Weather warnings         | Brazil; we keep the state             | Every 15 min             |
+| Cemaden         | Flood, landslide alerts  | Brazil; we keep the state             | Every 15 min             |
+| CGE             | Flooded streets          | City of São Paulo only                | Every 15 min             |
+| GeoSampa        | Flood areas, borders     | City of São Paulo; areas only in part | By hand, with `scripts/` |
+| IBGE            | Cities, regions, borders | State                                 | By hand, with `scripts/` |
+| OpenStreetMap   | Street names and shapes  | City of São Paulo                     | By hand, with `scripts/` |
+| OpenFreeMap     | The basemap              | World                                 | By the browser           |
 
 Licences and credits are in the [README](../README.md#data-licences) and on `/about`. We found no published licence for the data read from SIBH, INMET, Cemaden and CGE.
 
@@ -23,8 +24,9 @@ Licences and credits are in the [README](../README.md#data-licences) and on `/ab
 - **A station that sent nothing is absent from the list**, so the 24-hour list decides which stations exist, and one absent from a shorter window is "no data".
 - Some stations report once a day (`measurement_gap`), so they say nothing about the last hour.
 - Broken gauges send impossible totals. Above 200, 400 or 700 mm in 1, 6 or 24 hours counts as no data.
-- A few stations have wrong coordinates, outside the metro area.
-- **Levels have no common reference.** Most are centimetres from a local mark, some are centimetres above sea level, and two reservoirs (33578 and 33580) send metres. That is why the app shows a trend and never a flood level.
+- Stations are kept by `cod_ibge`, the city they name. On 24 December 2026, 1,138 for rain and 681 for levels were in the state, but only 307 of the 645 cities had one for rain.
+- A few stations have wrong coordinates: one was 254 km from its city. Those over 0.15° (about 16 km) outside their city's box are dropped. Dams on a border can rightly stand a little outside.
+- **Levels have no common reference.** Most are centimetres from a local mark, many are centimetres above sea level (10,000 or more), and four of ANA's (33577, 33578, 33580 and 35760) send metres. ANA's other low values are whole centimetres, so a low value with decimals is the sign to look for. That is why the app shows a trend and never a flood level.
 - The trend compares the last hour with the two before. A change of 10 cm or more is rising or falling, and one over 10 m is a broken sensor.
 - The same sensor can be listed under two owners. Exact copies within 1 km are merged.
 - `measurements?station_prefix_ids[]=…` gives one station's hours. It answers an unknown station with an empty list, not an error.
@@ -65,6 +67,12 @@ Licences and credits are in the [README](../README.md#data-licences) and on `/ab
 - `mancha_inundacao_100`: areas estimated to flood in a rain that happens once in 100 years on average. There are 646,740 shapes in 41 river basins, not the whole city. Nothing is mapped south of latitude −23.84.
 - Each page of that layer takes about 35 seconds. The map images it could draw itself are switched off, so we paint our own.
 - The borders of the 32 subprefectures, used to tell apart streets with the same name.
+
+## IBGE
+
+- The cities come from `servicodados.ibge.gov.br/api/v1/localidades/estados/35/municipios`, and the borders from its `v3/malhas`, at the lowest quality, rounded to 3 decimals: they can be off by several hundred metres.
+- No two cities in the state share a name, so a station's city name is enough to find its region.
+- The panel's regions are IBGE's 11 intermediate ones. São Paulo's is split by its two immediate regions: São Paulo, exactly the 39 cities of Greater São Paulo, and Santos.
 
 ## OpenStreetMap
 

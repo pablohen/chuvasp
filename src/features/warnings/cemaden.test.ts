@@ -1,5 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import { parseCemaden } from "./cemaden";
+import otherStates from "./fixtures/cemaden-other-states.json";
 import fixture from "./fixtures/cemaden-alert.json";
 import empty from "./fixtures/cemaden-empty.json";
 
@@ -47,9 +48,11 @@ describe("parseCemaden", () => {
     }
   });
 
-  it("drops closed alerts and other cities", () => {
+  it("keeps the whole state, but not closed alerts or other states", () => {
     expect(parseOne({ status: 0 })).toEqual([]);
-    expect(parseOne({ codibge: 3509502 })).toEqual([]);
+    expect(parseOne({ codibge: 3509502 })[0]?.cities).toEqual(["3509502"]);
+    const now = new Date("2026-12-24T12:00:00Z");
+    expect(parseCemaden(otherStates, now)).toEqual([]);
   });
 
   it("accepts no alerts only from a recent feed", () => {

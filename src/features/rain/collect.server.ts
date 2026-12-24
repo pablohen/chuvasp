@@ -34,6 +34,12 @@ export type SourceDoc = {
   _id: "rain" | "levels" | "inmet" | "cemaden" | "floods";
   lastAttemptAt: Date;
   lastSuccessAt: Date | null;
+  /**
+   * For warnings, the last success that covered the whole state. Versions from
+   * before it don't write this: then it is missing, or older than
+   * `lastSuccessAt`.
+   */
+  stateAt?: Date;
   lastError: string | null;
 };
 
@@ -50,6 +56,7 @@ export async function recordSource(
   id: SourceDoc["_id"],
   now: Date,
   error: unknown,
+  { statewide = false } = {},
 ): Promise<void> {
   const sources = db.collection<SourceDoc>("sources");
   if (error === null) {
@@ -58,7 +65,7 @@ export async function recordSource(
       {
         $set: { lastAttemptAt: now, lastError: null },
         // Overlapping runs may finish out of order.
-        $max: { lastSuccessAt: now },
+        $max: { lastSuccessAt: now, ...(statewide && { stateAt: now }) },
       },
       { upsert: true },
     );

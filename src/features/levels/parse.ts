@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { METRO_CITIES } from "~/features/rain/metro";
+import { CITIES } from "~/features/area/cities";
 import type { LevelStation } from "~/features/rain/schemas";
 import { readWindow, StationSchema } from "~/features/rain/sibh";
 import { distanceKm } from "~/features/rain/view";
@@ -23,7 +23,7 @@ const LevelSchema = StationSchema.extend({
 type RawLevel = z.infer<typeof LevelSchema>;
 
 /** Values here are centimetres above sea level; others, a local reference. */
-const isAboveSea = (value: number) => value >= 50_000 && value <= 100_000;
+const isAboveSea = (value: number) => value >= 10_000 && value <= 200_000;
 
 const SAME_SENSOR_KM = 1;
 /** SIBH's averages carry floating-point noise. */
@@ -50,7 +50,7 @@ function mergeDuplicates(stations: Iterable<RawLevel>): RawLevel[] {
 }
 
 /**
- * Metro-area level stations from SIBH's three windows. As with rain, the
+ * The state's level stations from SIBH's three windows. As with rain, the
  * 24-hour list decides which stations exist, and a strange response throws.
  */
 export function parseLevels(raw: Record<LevelWindow, unknown>): LevelReading[] {
@@ -68,7 +68,7 @@ export function parseLevels(raw: Record<LevelWindow, unknown>): LevelReading[] {
       id,
       name: s.station_name.trim(),
       owner: s.station_owner,
-      city: METRO_CITIES.get(s.cod_ibge) ?? "",
+      city: CITIES.get(s.cod_ibge)?.name ?? "",
       lat: s.latitude,
       lon: s.longitude,
       gap: s.measurement_gap,

@@ -1,15 +1,20 @@
 import { describe, expect, it } from "bun:test";
 import { FLOOD_ICONS, FLOOD_LINES } from "~/features/floods/icons";
 import { PAINTED_AREAS } from "~/features/floods/areas";
+import type { Warning } from "../schemas";
 import {
   type AreaMap,
   areaSource,
+  circlePaint,
   controlFloodAreas,
   isAreaSource,
+  LEVEL_SIZES,
+  levelShift,
   type LiveAreaMap,
   pickHit,
   syncFloodAreas,
   type TapMap,
+  toArea,
 } from "./map-layers";
 
 type Mark = {
@@ -118,6 +123,67 @@ describe("pickHit", () => {
   it("works on a map with floods only", () => {
     const map = fakeMap([square("flood", 0, 118)], ["stations", "levels"]);
     expect(pickHit(map, tap)).toEqual({ kind: "flood", id: "flood" });
+  });
+});
+
+describe("at the whole state's zoom", () => {
+  it("draws smaller marks, and leaves the closer ones as they were", () => {
+    const radius = circlePaint("light")!["circle-radius"] as unknown[];
+    const [, , , ...stops] = radius;
+    const sizes = (match: unknown) => {
+      const [, , , silent, , dry, , b1, , b2, , b3, , b4, b5] =
+        match as number[];
+      return [silent, dry, b1, b2, b3, b4, b5];
+    };
+    expect([stops[0], sizes(stops[1])]).toEqual([
+      5,
+      [1.5, 1.5, 3, 3.5, 4.5, 5.5, 6.5],
+    ]);
+    expect([stops[2], sizes(stops[3])]).toEqual([
+      8,
+      [2.5, 2.5, 4.5, 5.5, 6.5, 8, 9.5],
+    ]);
+    expect([stops[4], sizes(stops[5])]).toEqual([
+      13,
+      [5, 5, 9, 10, 12, 14, 16],
+    ]);
+  });
+
+  it("keeps the river marks' taps on the marks", () => {
+    expect(LEVEL_SIZES[0]).toEqual([5, 0.35]);
+    for (const [zoom, size] of LEVEL_SIZES)
+      expect(levelShift(zoom)).toBeCloseTo(18 * size);
+    expect(levelShift(3)).toBeCloseTo(18 * 0.35);
+    expect(levelShift(6.5)).toBeCloseTo((18 * (0.35 + 0.6)) / 2);
+    expect(levelShift(15)).toBeCloseTo(18 * 1.1);
+  });
+});
+
+describe("toArea", () => {
+  const warning = {
+    severity: 2,
+    cities: ["3509502", "3506003"],
+  } as Warning;
+
+  it("draws nothing without a warning or before the borders load", () => {
+    expect(toArea(warning, null).features).toEqual([]);
+    expect(toArea(undefined, {}).features).toEqual([]);
+  });
+
+  it("draws each of its cities", () => {
+    const ring: [number, number][] = [
+      [0, 0],
+      [1, 0],
+      [1, 1],
+      [0, 0],
+    ];
+    const shapes = { "3509502": [ring, ring], "3506003": [ring] };
+    const { features } = toArea(warning, shapes);
+    expect(features.map((f) => f.geometry.coordinates)).toEqual([
+      [[ring], [ring]],
+      [[ring]],
+    ]);
+    expect(features[0]?.properties.severity).toBe(2);
   });
 });
 

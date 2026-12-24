@@ -225,6 +225,15 @@ describe("RainSearchSchema", () => {
       expect(RainSearchSchema.parse({ areas }).areas).toBeUndefined();
   });
 
+  it("reads the region, falling back to the default", () => {
+    const region = (value: unknown) =>
+      RainSearchSchema.parse({ region: value }).region;
+    expect(region("campinas")).toBe("campinas");
+    expect(region("state")).toBe("state");
+    for (const bad of ["xyz", 1, undefined])
+      expect(region(bad)).toBeUndefined();
+  });
+
   it("ignores invalid values", () => {
     const search = RainSearchSchema.parse({ levels: "banana", warning: 7 });
     expect(search.levels).toBeUndefined();

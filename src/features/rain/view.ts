@@ -56,6 +56,33 @@ export function distanceKm(a: Point, b: Point): number {
   return 2 * 6371 * Math.asin(Math.sqrt(h));
 }
 
+/**
+ * The distance to the nearest point of a line, longitude first; infinite
+ * without points.
+ */
+export function kmToLine(
+  at: { lat: number; lon: number },
+  line: readonly (readonly [number, number])[],
+): number {
+  // Degrees of longitude are shorter: scaled, the plane is flat enough here.
+  const scale = Math.cos((at.lat * Math.PI) / 180);
+  let km = Number.POSITIVE_INFINITY;
+  line.forEach(([lon, lat], i) => {
+    const [lon0, lat0] = line[i - 1] ?? [lon, lat];
+    const [dx, dy] = [(lon - lon0) * scale, lat - lat0];
+    const along =
+      ((at.lon - lon0) * scale * dx + (at.lat - lat0) * dy) /
+      (dx * dx + dy * dy || 1);
+    const t = Math.min(1, Math.max(0, along));
+    const point = {
+      lon: lon0 + t * (lon - lon0),
+      lat: lat0 + t * (lat - lat0),
+    };
+    km = Math.min(km, distanceKm(at, point));
+  });
+  return km;
+}
+
 export function nearest(
   all: Station[],
   at: Point,

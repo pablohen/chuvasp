@@ -66,7 +66,7 @@ describe.skipIf(!process.env.MONGODB_TEST_URI)("collectRain", () => {
   it("stores a run", async () => {
     expect(await collectRain(db, AT, sibh())).toEqual({
       ok: true,
-      stations: 10,
+      stations: 12,
     });
     const [snapshot] = await snapshots();
     expect(snapshot?._id).toBe("2026-12-22T21:00Z");
@@ -93,7 +93,7 @@ describe.skipIf(!process.env.MONGODB_TEST_URI)("collectRain", () => {
     await collectRain(db, AT, sibh());
     await collectRain(db, AT, sibh());
     expect(await snapshots()).toHaveLength(1);
-    expect(await db.collection("stations").countDocuments()).toBe(10);
+    expect(await db.collection("stations").countDocuments()).toBe(12);
   });
 
   it("adds a snapshot in the next slot", async () => {
@@ -144,7 +144,7 @@ describe.skipIf(!process.env.MONGODB_TEST_URI)("collectRain", () => {
   describe("after an impossible total", () => {
     const after = (hours: number) => new Date(AT.getTime() + hours * 3600_000);
     const reading = async () => {
-      const { stations } = await buildNow(db, after(0));
+      const { stations } = await buildNow(db, after(0), "state");
       const s = stations.find(({ id }) => id === "200");
       return [s?.h1, s?.h6, s?.h24];
     };
@@ -185,7 +185,7 @@ describe.skipIf(!process.env.MONGODB_TEST_URI)("collectRain", () => {
 
     it("keeps the internal mark out of the API", async () => {
       await collectRain(db, AT, osasco(350, 350, 350));
-      const { stations } = await buildNow(db, AT);
+      const { stations } = await buildNow(db, AT, "state");
       for (const s of stations) expect(s).not.toHaveProperty("brokenAt");
     });
   });

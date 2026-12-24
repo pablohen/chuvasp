@@ -52,6 +52,7 @@ const render = (
   renderToStaticMarkup(
     <MantineProvider>
       <NearMe
+        cancel={0}
         result={
           near && {
             kind: "ok",
@@ -60,6 +61,9 @@ const render = (
             floods: [],
             more: { active: 0, unknown: 0 },
             unplaced: 0,
+            cities: ["3518800"],
+            scope: "grande-sao-paulo",
+            far: false,
             ...near,
           }
         }
@@ -251,6 +255,32 @@ describe("NearMe", () => {
     expect(html).not.toContain("<h2");
     expect(html).not.toContain("<ul");
     expect(html).toContain('<div aria-live="polite"></div>');
+  });
+
+  it("says when the nearest station is far, also to screen readers", () => {
+    const FAR =
+      "A estação mais próxima está a 23 km. Onde você está, a chuva pode ser outra.";
+    const stations = [{ station, km: 23.2 }];
+    const html = render({ stations, far: true }, undefined);
+    expect(html.split(FAR)).toHaveLength(3);
+    expect(html.lastIndexOf(FAR)).toBeLessThan(html.indexOf("0 mm"));
+    expect(render({ stations }, undefined)).not.toContain("pode ser outra");
+  });
+
+  it("never suggests that there are no floods outside the capital's region", () => {
+    const UNKNOWN =
+      "Alagamentos: só há dados da cidade de São Paulo. Aqui, não se sabe.";
+    const texts = {
+      problem: null,
+      spoken: null,
+      none: "Nenhum alagamento registrado pelo CGE hoje.",
+    };
+    const floods = [{ flood, km: 90 }];
+    const html = render({ scope: "campinas", floods, unplaced: 2 }, texts);
+    // Shown, and in the summary for screen readers.
+    expect(html.split(UNKNOWN)).toHaveLength(3);
+    for (const text of ["Nenhum alagamento", "R TESTE", "sem local", COVERAGE])
+      expect(html).not.toContain(text);
   });
 
   it("leaves floods out for a response from before them", () => {

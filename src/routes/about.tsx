@@ -41,7 +41,8 @@ function AboutPage() {
           </Title>
           <Text>
             O ChuvaSP reúne num mapa a chuva, a tendência do nível dos rios, os
-            avisos oficiais e as ruas alagadas na Grande São Paulo.
+            avisos oficiais no estado de São Paulo, e as ruas alagadas na
+            capital.
           </Text>
           <Text fw={600}>
             O ChuvaSP não é um serviço de emergência. Em caso de risco, ligue
@@ -57,17 +58,18 @@ function AboutPage() {
           <List spacing="sm">
             <List.Item>
               <Out href="https://cth.daee.sp.gov.br/sibh/">SIBH / SP Águas</Out>
-              : chuva e nível dos rios, medidos por estações automáticas nos 39
-              municípios da Grande São Paulo.
+              : chuva e nível dos rios, medidos por estações automáticas em todo
+              o estado. Muitos municípios não têm estação: em 24 de dezembro de
+              2026, 338 dos 645 não tinham nenhuma de chuva.
             </List.Item>
             <List.Item>
               <Out href="https://portal.inmet.gov.br/">INMET</Out>: avisos
-              meteorológicos para a Grande São Paulo. Os de calor, frio, geada e
-              ar seco ficam de fora.
+              meteorológicos para o estado. Os de calor, frio, geada e ar seco
+              ficam de fora.
             </List.Item>
             <List.Item>
               <Out href="https://painelalertas.cemaden.gov.br/">Cemaden</Out>:
-              alertas abertos para os municípios da Grande São Paulo.
+              alertas abertos para os municípios do estado.
             </List.Item>
             <List.Item>
               <Out href="https://www.cgesp.org/">CGE</Out>: ruas alagadas, só na
@@ -76,6 +78,14 @@ function AboutPage() {
                 histórico de alagamentos
               </Anchor>{" "}
               começa em 1 de janeiro de 2025.
+            </List.Item>
+            <List.Item>
+              <Out href="https://www.ibge.gov.br/geociencias/organizacao-do-territorio/">
+                IBGE
+              </Out>
+              : os limites dos municípios, simplificados, e as regiões do
+              painel. São as regiões intermediárias do IBGE, com a de São Paulo
+              dividida em Grande São Paulo e Santos.
             </List.Item>
             <List.Item>
               <Out href="https://geosampa.prefeitura.sp.gov.br/">GeoSampa</Out>,
@@ -128,6 +138,15 @@ function AboutPage() {
               mm em 1 hora, 400 mm em 6 ou 700 mm em 24).
             </List.Item>
             <List.Item>
+              Longe das estações, a chuva pode ser outra: metade dos municípios
+              fica a mais de 11 km da mais próxima. O painel diz quando uma
+              cidade não tem estação.
+            </List.Item>
+            <List.Item>
+              Fora da capital, o ChuvaSP não tem dados de ruas alagadas. Isso
+              não quer dizer que não haja alagamentos.
+            </List.Item>
+            <List.Item>
               O nível dos rios aparece como tendência: subindo, estável ou
               baixando, e quantos centímetros mudou, quando se conhece a unidade
               da estação. Não mostra a partir de que nível o rio transborda. O
@@ -168,8 +187,10 @@ function AboutPage() {
         <Section title="Sua localização">
           <Text>
             Quando você usa “Perto de mim”, sua localização fica no seu
-            navegador. O ChuvaSP não a recebe nem a guarda. As buscas também
-            ficam no navegador.
+            navegador. O ChuvaSP não a recebe nem a guarda, nem a cidade ou a
+            região em que você está. O texto das buscas também fica no
+            navegador. Já a região que você escolhe, ou a da cidade que você
+            abre na busca, fica no endereço da página.
           </Text>
           <Text>
             O mapa de fundo é baixado do OpenFreeMap, que recebe do seu

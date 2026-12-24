@@ -53,20 +53,25 @@ describe.skipIf(!process.env.MONGODB_TEST_URI)("buildNow", () => {
   }
 
   it("answers before the first collection", async () => {
-    expect(await buildNow(db, NOW)).toEqual({
+    expect(await buildNow(db, NOW, "state")).toEqual({
       generatedAt: NOW.toISOString(),
       snapshotAt: null,
       stations: [],
       sources: [{ id: "rain", lastSuccessAt: null, failing: false }],
       levels: { status: NEVER_READ, stations: [] },
-      warnings: { inmet: NEVER_READ, cemaden: NEVER_READ, items: [] },
+      warnings: {
+        inmet: NEVER_READ,
+        cemaden: NEVER_READ,
+        statewide: false,
+        items: [],
+      },
       floods: { status: NEVER_READ, items: [] },
     });
   });
 
   it("joins stations with the newest snapshot", async () => {
     await seed();
-    const now = NowResponseSchema.parse(await buildNow(db, NOW));
+    const now = NowResponseSchema.parse(await buildNow(db, NOW, "state"));
     expect(now.snapshotAt).toBe(NOW.toISOString());
     expect(now.stations.find((s) => s.id === "live")).toMatchObject({
       h1: 0,
@@ -77,7 +82,7 @@ describe.skipIf(!process.env.MONGODB_TEST_URI)("buildNow", () => {
 
   it("keeps recently silent stations, without readings", async () => {
     await seed();
-    const { stations } = await buildNow(db, NOW);
+    const { stations } = await buildNow(db, NOW, "state");
     expect(stations.map((s) => s.id).sort()).toEqual(["live", "quiet"]);
     expect(stations.find((s) => s.id === "quiet")).toMatchObject({
       h1: null,
@@ -94,7 +99,7 @@ describe.skipIf(!process.env.MONGODB_TEST_URI)("buildNow", () => {
       lastSuccessAt: daysAgo(1),
       lastError: "SIBH 1 h: HTTP 500",
     });
-    const now = await buildNow(db, NOW);
+    const now = await buildNow(db, NOW, "state");
     expect(now.sources).toEqual([
       {
         id: "rain",
@@ -120,7 +125,7 @@ describe.skipIf(!process.env.MONGODB_TEST_URI)("buildNow", () => {
       lastSuccessAt: NOW,
       lastError: null,
     });
-    const now = NowResponseSchema.parse(await buildNow(db, NOW));
+    const now = NowResponseSchema.parse(await buildNow(db, NOW, "state"));
     expect(now.levels?.status).toEqual({
       lastSuccessAt: NOW.toISOString(),
       failing: false,
@@ -158,7 +163,7 @@ describe.skipIf(!process.env.MONGODB_TEST_URI)("buildNow", () => {
       placeVersion: 1,
       failedAt: null,
     });
-    const now = NowResponseSchema.parse(await buildNow(db, NOW));
+    const now = NowResponseSchema.parse(await buildNow(db, NOW, "state"));
     expect(now.floods?.items.map((f) => f.id)).toEqual(["listed"]);
     expect(now.sources.map((s) => s.id)).toEqual(["rain"]);
   });
@@ -187,7 +192,7 @@ describe.skipIf(!process.env.MONGODB_TEST_URI)("buildNow", () => {
       lastError: string | null = null,
     ): SourceDoc => ({ _id, lastAttemptAt: NOW, lastSuccessAt, lastError });
     const ids = async () => {
-      const now = NowResponseSchema.parse(await buildNow(db, NOW));
+      const now = NowResponseSchema.parse(await buildNow(db, NOW, "state"));
       return now.warnings?.items.map((w) => w.id).sort();
     };
 
@@ -212,12 +217,81 @@ describe.skipIf(!process.env.MONGODB_TEST_URI)("buildNow", () => {
           source("cemaden", daysAgo(0.1), "Cemaden: HTTP 500"),
           source("inmet", NOW),
         ]);
-      const now = await buildNow(db, NOW);
+      const now = await buildNow(db, NOW, "state");
       expect(now.warnings?.cemaden).toEqual({
         lastSuccessAt: daysAgo(0.1).toISOString(),
         failing: true,
       });
       expect(await ids()).toEqual(["cemaden:1"]);
+    });
+  });
+
+  describe("the area", () => {
+    const at = (_id: string, city: string): StationDoc => ({
+      ...station(_id, NOW),
+      city,
+    });
+    const warning = (
+      _id: string,
+      source: "inmet" | "cemaden",
+      cities: string[],
+    ) =>
+      ({
+        _id,
+        source,
+        event: "Tempestade",
+        severity: 1,
+        severityLabel: "Perigo Potencial",
+        cities,
+        startsAt: null,
+        endsAt: null,
+        firstSeenAt: NOW,
+        lastSeenAt: NOW,
+        risks: [],
+      }) satisfies WarningDoc;
+    beforeEach(async () => {
+      await db
+        .collection<StationDoc>("stations")
+        .insertMany([at("osasco", "Osasco"), at("campinas", "Campinas")]);
+      await db.collection<LevelDoc>("levels").insertOne({
+        ...at("piracicaba", "Piracicaba"),
+        trend: "rising",
+        changeCm: 12,
+      });
+      await db
+        .collection<WarningDoc>("warnings")
+        .insertMany([
+          warning("inmet:1", "inmet", ["3509502", "3534401"]),
+          warning("cemaden:1", "cemaden", ["3509502"]),
+        ]);
+      const read = { lastAttemptAt: NOW, lastSuccessAt: NOW, lastError: null };
+      await db.collection<SourceDoc>("sources").insertMany([
+        { _id: "inmet", ...read },
+        { _id: "cemaden", ...read },
+      ]);
+    });
+
+    it("is the whole state for new tabs", async () => {
+      const now = NowResponseSchema.parse(await buildNow(db, NOW, "state"));
+      expect(now.stations.map((s) => s.id).sort()).toEqual([
+        "campinas",
+        "osasco",
+      ]);
+      expect(now.levels?.stations.map((s) => s.id)).toEqual(["piracicaba"]);
+      expect(now.warnings?.items).toHaveLength(2);
+    });
+
+    it("is the metro area for tabs opened before the state", async () => {
+      const now = NowResponseSchema.parse(await buildNow(db, NOW, "metro"));
+      expect(now.stations.map((s) => s.id)).toEqual(["osasco"]);
+      expect(now.levels?.stations).toEqual([]);
+      // They know only the metro area's city codes.
+      expect(now.warnings?.items.map((w) => [w.id, w.cities])).toEqual([
+        ["inmet:1", ["3534401"]],
+      ]);
+      const state = await buildNow(db, NOW, "state");
+      expect(now.warnings?.cemaden).toEqual(state.warnings!.cemaden);
+      expect(now.sources).toEqual(state.sources);
     });
   });
 });

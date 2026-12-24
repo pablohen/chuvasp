@@ -2,7 +2,9 @@ import { describe, expect, it } from "bun:test";
 import sibh1 from "./fixtures/sibh-1h.json";
 import sibh6 from "./fixtures/sibh-6h.json";
 import sibh24 from "./fixtures/sibh-24h.json";
-import { METRO_CITIES } from "./metro";
+import state1 from "./fixtures/state-1h.json";
+import state6 from "./fixtures/state-6h.json";
+import state24 from "./fixtures/state-24h.json";
 import { parseRain, rainUrl } from "./sibh";
 
 const real = { 1: sibh1, 6: sibh6, 24: sibh24 };
@@ -35,13 +37,6 @@ const one = (value1: number, value6: number, value24: number) =>
     }),
   )[0];
 
-describe("METRO_CITIES", () => {
-  it("covers the 39 municipalities", () => {
-    expect(METRO_CITIES.size).toBe(39);
-    expect(METRO_CITIES.get("3550308")).toBe("São Paulo");
-  });
-});
-
 describe("rainUrl", () => {
   it("asks for rain stations over the window", () => {
     expect(rainUrl(6)).toBe(
@@ -54,10 +49,19 @@ describe("parseRain", () => {
   const stations = parseRain(real);
   const byId = new Map(stations.map((s) => [s.id, s]));
 
-  it("keeps only metro stations, once each", () => {
-    expect(stations).toHaveLength(10);
-    expect(byId.size).toBe(10);
-    expect(byId.has("3")).toBe(false);
+  it("keeps each station once", () => {
+    expect(byId.size).toBe(stations.length);
+  });
+
+  it("keeps the whole state, and nothing outside it", () => {
+    const state = parseRain({ 1: state1, 6: state6, 24: state24 });
+    // Not Extrema (9), in Minas Gerais, nor 15264, 59 km from its city.
+    expect(state.map((s) => [s.id, s.city]).sort()).toEqual([
+      ["136", "São Paulo"],
+      ["186", "Campinas"],
+      ["377", "Campinas"],
+      ["445", "Piracicaba"],
+    ]);
   });
 
   it("merges the three windows by station", () => {
@@ -114,11 +118,11 @@ describe("parseRain", () => {
     expect(s).toMatchObject({ h1: null, h6: null, h24: 250 });
   });
 
-  it("throws when any window has no metro stations", () => {
+  it("throws when any window has no station in the state", () => {
     const full = { h1: [{}], h6: [{}], h24: [{}] };
     for (const window of ["h1", "h6", "h24"])
       expect(() => parseRain(raw({ ...full, [window]: [] }))).toThrow(
-        "no metro stations",
+        "no stations in the state",
       );
   });
 
@@ -140,7 +144,7 @@ describe("parseRain", () => {
     expect(parsed.map((s) => s.id)).toEqual(["1", "2"]);
   });
 
-  it("drops a metro station placed outside the area", () => {
+  it("drops a station placed far from its city", () => {
     const parsed = parseRain(
       raw({
         h24: [
@@ -148,10 +152,14 @@ describe("parseRain", () => {
           { station_prefix_id: "2" },
           { station_prefix_id: "3", latitude: "-235.5" },
           { station_prefix_id: "4", latitude: "0", longitude: "0" },
+          // In Campinas, but it says São Paulo.
+          { station_prefix_id: "5", latitude: "-22.9", longitude: "-47.06" },
+          { station_prefix_id: "6" },
+          { station_prefix_id: "7" },
         ],
       }),
     );
-    expect(parsed.map((s) => s.id)).toEqual(["1", "2"]);
+    expect(parsed.map((s) => s.id)).toEqual(["1", "2", "6", "7"]);
   });
 
   it("throws when most stations are malformed", () => {

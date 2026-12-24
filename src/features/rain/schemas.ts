@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { SCOPES } from "../area/regions";
 
 const mm = z.number().nullable();
 
@@ -44,7 +45,7 @@ export const WarningSchema = z.object({
   /** 1 to 3, mildest first; `severityLabel` is the source's own word. */
   severity: z.union([z.literal(1), z.literal(2), z.literal(3)]),
   severityLabel: z.string(),
-  /** IBGE codes, metro area only. */
+  /** IBGE codes, the state's only. */
   cities: z.array(z.string()),
   startsAt: z.iso.datetime().nullable(),
   endsAt: z.iso.datetime().nullable(),
@@ -128,6 +129,11 @@ export const NowResponseSchema = z.object({
     .object({
       inmet: SourceStatusSchema,
       cemaden: SourceStatusSchema,
+      /**
+       * Whether both last reads covered the state. Without it, only Greater
+       * São Paulo is known: the server or its data is from before that.
+       */
+      statewide: z.boolean().optional(),
       items: z.array(WarningSchema),
     })
     .optional(),
@@ -158,6 +164,8 @@ export const RainSearchSchema = z.object({
   flood: z.string().optional().catch(undefined),
   /** Floods are shown unless this hides them. */
   floods: z.literal(false).optional().catch(undefined),
+  /** Greater São Paulo unless this says otherwise. */
+  region: z.enum(SCOPES).optional().catch(undefined),
   /** The estimated flood areas. */
   areas: z.literal(true).optional().catch(undefined),
 });

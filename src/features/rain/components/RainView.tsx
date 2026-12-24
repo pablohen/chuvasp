@@ -10,10 +10,14 @@ import {
 } from "~/features/floods/text";
 import { SearchBox } from "~/features/search/components/SearchBox";
 import { warningPhase } from "~/features/warnings/active";
+import { type Bounds, CITIES, scopeBounds } from "~/features/area/cities";
+import { DEFAULT_SCOPE, type Scope } from "~/features/area/regions";
+import { panelScope } from "~/features/area/scope";
+import { type CityShapes, loadCityShapes } from "~/features/area/shapes";
 import { AppHeader } from "~/lib/app-header";
 import { type Position, resolveNearMe } from "../near-me";
 import {
-  cityBounds,
+  cityNote,
   type SearchItem,
   searchItems,
   stationPatch,
@@ -39,6 +43,13 @@ const NO_LEVELS: LevelStation[] = [];
 const NO_FLOODS: Flood[] = [];
 /** Close enough to read the names of the streets. */
 const FLOOD_ZOOM = 15;
+
+type VisitorView = {
+  nonce: number;
+  shapes: CityShapes | null;
+  /** From `NearMeResult` when it was asked: a refresh must not move the map. */
+  far: boolean;
+};
 
 type Props = {
   search: RainSearch;
@@ -77,9 +88,25 @@ export function RainView({ search, onSearchChange }: Props) {
     (item) =>
       item.id === search.warning && warningPhase(item, nowMs) !== "ended",
   );
+  const warningId = warning?.id;
+  const [shapes, setShapes] = useState<CityShapes | null>(null);
+  const [shapesFailed, setShapesFailed] = useState(false);
+  const [shapesAttempt, setShapesAttempt] = useState(0);
+  useEffect(() => {
+    if (!warningId || shapes) return;
+    let gone = false;
+    setShapesFailed(false);
+    loadCityShapes().then(
+      (loaded) => gone || setShapes(loaded),
+      () => gone || setShapesFailed(true),
+    );
+    return () => {
+      gone = true;
+    };
+  }, [warningId, shapes, shapesAttempt]);
   const items = useMemo(() => searchItems(all, allLevels), [all, allLevels]);
   const [focus, setFocus] = useState<{
-    bounds: [number, number, number, number];
+    bounds: Bounds;
     nonce: number;
     maxZoom?: number;
   } | null>(null);
@@ -115,20 +142,28 @@ export function RainView({ search, onSearchChange }: Props) {
     opened.current = true;
     showFlood(flood);
   });
+  const goTo = (bounds: Bounds) =>
+    setFocus((old) => ({ bounds, nonce: (old?.nonce ?? 0) + 1 }));
+  /** The city picked in the search, until something else is chosen. */
+  const [city, setCity] = useState<string | null>(null);
+  /** Raised to drop an answer that "Perto de mim" still awaits. */
+  const [nearCancel, setNearCancel] = useState(0);
   const pick = (item: SearchItem) => {
+    setNearCancel((n) => n + 1);
     setReveal(null);
+    setCity(null);
     if (item.kind === "city") {
-      const bounds = cityBounds(item.code);
-      if (bounds) setFocus((old) => ({ bounds, nonce: (old?.nonce ?? 0) + 1 }));
+      const found = CITIES.get(item.code);
+      if (!found) return;
+      setScope(found.region);
+      goTo(found.bounds);
+      setCity(item.code);
       return;
     }
     // Already open, so the URL won't change: go back to it.
     if (selected && item.id === selected.id) {
       const { lon, lat } = selected;
-      setFocus((old) => ({
-        bounds: [lon, lat, lon, lat],
-        nonce: (old?.nonce ?? 0) + 1,
-      }));
+      goTo([lon, lat, lon, lat]);
     }
     onSearchChange({ ...stationPatch(item), flood: undefined });
   };
@@ -136,11 +171,21 @@ export function RainView({ search, onSearchChange }: Props) {
   const [areasFailed, setAreasFailed] = useState(false);
   const [areasAttempt, setAreasAttempt] = useState(0);
 
-  const [position, setPosition] = useState<
-    (Position & { nonce: number }) | null
-  >(null);
+  const [position, setPosition] = useState<(Position & VisitorView) | null>(
+    null,
+  );
   const nearMe =
-    position && resolveNearMe(position, stations, allFloods, nowMs);
+    position &&
+    resolveNearMe(position, stations, position.shapes, allFloods, nowMs);
+  const scope = panelScope(search.region, nearMe);
+  const setScope = (next: Scope) => {
+    // By hand: the region is no longer the visitor's.
+    setPosition(null);
+    setNearCancel((n) => n + 1);
+    setCity(null);
+    goTo(scopeBounds(next));
+    onSearchChange({ region: next === DEFAULT_SCOPE ? undefined : next });
+  };
   const nearby = nearMe?.kind === "ok";
   const visitor = useMemo(
     () => (nearby && position && "lat" in position ? position : null),
@@ -153,6 +198,7 @@ export function RainView({ search, onSearchChange }: Props) {
   };
   const select = (id: string | undefined, scroll?: { above: boolean }) => {
     setReveal(id && scroll ? { id, ...scroll } : null);
+    if (id) setCity(null);
     onSearchChange({ station: id, ...(id && { flood: undefined }) });
   };
   const nearButton = useRef<HTMLButtonElement>(null);
@@ -170,6 +216,7 @@ export function RainView({ search, onSearchChange }: Props) {
             <MapBoundary>
               <Suspense fallback={MAP_FALLBACK}>
                 <RainMap
+                  initialBounds={scopeBounds(search.region ?? DEFAULT_SCOPE)}
                   stations={stations}
                   window={w}
                   levels={levels}
@@ -180,6 +227,7 @@ export function RainView({ search, onSearchChange }: Props) {
                   onSelectFlood={(id) => selectFlood(id, { above: nearby })}
                   nowMs={nowMs}
                   warning={warning}
+                  shapes={shapes}
                   areas={search.areas ?? false}
                   areasAttempt={areasAttempt}
                   onAreasFailed={setAreasFailed}
@@ -204,6 +252,7 @@ export function RainView({ search, onSearchChange }: Props) {
             selected={selected}
             onSelect={(id) => select(id)}
             search={<SearchBox items={items} onPick={pick} />}
+            cityNote={city && cityNote(city, all, w)}
             showLevels={search.levels ?? false}
             onShowLevels={(on) =>
               onSearchChange({ levels: on ? true : undefined })
@@ -214,8 +263,15 @@ export function RainView({ search, onSearchChange }: Props) {
             }
             areasFailed={areasFailed}
             onRetryAreas={() => setAreasAttempt((n) => n + 1)}
+            scope={scope}
+            onScope={setScope}
             warning={warning?.id}
             onWarning={(id) => onSearchChange({ warning: id })}
+            warningAreaFailed={shapesFailed}
+            onRetryWarningArea={() => {
+              setShapesFailed(false);
+              setShapesAttempt((n) => n + 1);
+            }}
             showFloods={search.floods !== false}
             onShowFloods={(on) =>
               onSearchChange({ floods: on ? undefined : false })
@@ -229,6 +285,7 @@ export function RainView({ search, onSearchChange }: Props) {
             }}
             reveal={reveal}
             nearOpen={nearby}
+            visitorCities={nearMe?.kind === "ok" ? nearMe.cities : []}
             chosenFlood={flood}
             nearMe={(above) => (
               <NearMe
@@ -237,10 +294,19 @@ export function RainView({ search, onSearchChange }: Props) {
                 window={w}
                 rainNote={data ? rainNote(data, refreshFailed, nowMs) : null}
                 onClose={() => setPosition(null)}
+                cancel={nearCancel}
                 result={nearMe}
-                onPosition={(p) =>
-                  setPosition((old) => ({ ...p, nonce: (old?.nonce ?? 0) + 1 }))
-                }
+                onPosition={(p, shapes) => {
+                  setCity(null);
+                  const found = resolveNearMe(p, stations, shapes);
+                  const far = found.kind === "ok" && found.far;
+                  setPosition((old) => ({
+                    ...p,
+                    shapes,
+                    far,
+                    nonce: (old?.nonce ?? 0) + 1,
+                  }));
+                }}
                 valueOf={valueOf}
                 selected={selected?.id}
                 onSelect={(id) => select(id, { above: true })}

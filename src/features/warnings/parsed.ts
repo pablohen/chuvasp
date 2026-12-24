@@ -1,4 +1,4 @@
-import { METRO_CITIES } from "~/features/rain/metro";
+import { CITIES } from "~/features/area/cities";
 import type { Warning } from "~/features/rain/schemas";
 
 /** A warning as its source sent it. */
@@ -17,9 +17,9 @@ export const severityOf = (
   scale: Record<string, Warning["severity"]>,
 ): Warning["severity"] => scale[plain(label)] ?? 2;
 
-/** The metro municipalities among these IBGE codes, once each. */
-export const metroOnly = (codes: string[]) =>
-  [...new Set(codes)].filter((code) => METRO_CITIES.has(code));
+/** The state's cities among these IBGE codes, once each. */
+export const stateOnly = (codes: string[]) =>
+  [...new Set(codes)].filter((code) => CITIES.has(code));
 
 /** "2026-12-23 09:00", with optional seconds, in Brasília (UTC-3). */
 export function brasiliaTime(text: string): Date | null {

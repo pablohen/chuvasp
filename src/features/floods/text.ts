@@ -8,6 +8,9 @@ import type { FloodIcon } from "./icons";
 /** Always beside the list: a street missing from it may still be flooded. */
 export const COVERAGE =
   "Só a cidade de São Paulo, e só o que foi informado ao CGE.";
+/** Where the floods aren't known: only the capital has a list. */
+export const NO_FLOOD_DATA = "Alagamentos: só há dados da cidade de São Paulo.";
+export const FLOODS_UNKNOWN_HERE = `${NO_FLOOD_DATA} Aqui, não se sabe.`;
 export const APPROXIMATE =
   "Local aproximado: o ponto exato nesta rua não é conhecido.";
 /** The legend's word on lines. */
@@ -96,9 +99,12 @@ export const nearText = (count: number) =>
   `${count} ${many(count)} ${count === 1 ? "próximo" : "próximos"}`;
 
 export const AREAS_NOTE =
-  "Estimativa da Prefeitura para uma chuva que ocorre, em média, uma vez a cada 100 anos. Não mostra onde está alagado agora, e fora dela também pode alagar.";
+  "Só para a capital: estimativa da Prefeitura de São Paulo para uma chuva que ocorre, em média, uma vez a cada 100 anos. Não mostra onde está alagado agora, e fora dela também pode alagar.";
 /** While the source doesn't cover the whole city. */
 export const AREAS_LIMIT = "Só nas bacias já estudadas pela Prefeitura.";
+/** Outside Greater São Paulo, where an empty map would look like no risk. */
+export const AREAS_UNKNOWN_HERE =
+  "Nesta região não há estimativa: não se sabe onde pode alagar.";
 export const AREAS_FAILED =
   "Parte das áreas estimadas não carregou: o mapa está incompleto.";
 

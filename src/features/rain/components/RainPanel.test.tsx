@@ -1,14 +1,24 @@
 import { describe, expect, it } from "bun:test";
 import { MantineProvider } from "@mantine/core";
 import type { ComponentProps } from "react";
-import type { Flood, Warning } from "../schemas";
+import type { Flood, Station, Warning } from "../schemas";
 import { renderToStaticMarkup } from "react-dom/server";
 import { RainPanel } from "./RainPanel";
 
 const at = "2026-12-22T21:00:00.000Z";
 type Areas = Pick<
   ComponentProps<typeof RainPanel>,
-  "showAreas" | "areasFailed" | "nearOpen" | "chosenFlood" | "data" | "error"
+  | "showAreas"
+  | "areasFailed"
+  | "nearOpen"
+  | "chosenFlood"
+  | "data"
+  | "error"
+  | "scope"
+  | "visitorCities"
+  | "cityNote"
+  | "warning"
+  | "warningAreaFailed"
 >;
 const render = (props: Partial<Areas> = {}) =>
   renderToStaticMarkup(
@@ -39,6 +49,8 @@ const render = (props: Partial<Areas> = {}) =>
           </>
         )}
         nearOpen={false}
+        visitorCities={[]}
+        cityNote={null}
         chosenFlood={undefined}
         search={<i>BUSCA</i>}
         showLevels={false}
@@ -47,7 +59,11 @@ const render = (props: Partial<Areas> = {}) =>
         onShowAreas={() => {}}
         areasFailed={false}
         onRetryAreas={() => {}}
+        scope="grande-sao-paulo"
+        onScope={() => {}}
         warning={undefined}
+        warningAreaFailed={false}
+        onRetryWarningArea={() => {}}
         onWarning={() => {}}
         showFloods
         onShowFloods={() => {}}
@@ -81,6 +97,80 @@ const withWarnings = (items: Warning[], inmet = ok) => ({
   warnings: { inmet, cemaden: ok, items },
 });
 
+describe("RainPanel in a region", () => {
+  const station = (id: string, city: string, h1: number | null): Station => ({
+    id,
+    name: `Posto ${id}`,
+    owner: "SAISP",
+    city,
+    lat: -23,
+    lon: -47,
+    gap: 10,
+    lastAt: at,
+    h1,
+    h6: h1,
+    h24: h1,
+  });
+  const data = {
+    generatedAt: at,
+    snapshotAt: at,
+    stations: [
+      station("A", "Campinas", 3),
+      station("B", "Piracicaba", 0),
+      station("C", "Campinas", null),
+      station("D", "Osasco", 9),
+    ],
+    sources: [],
+    floods: { status: { lastSuccessAt: at, failing: false }, items: [] },
+  };
+  const NO_DATA = "Alagamentos: só há dados da cidade de São Paulo.";
+
+  it("lists and counts only its stations", () => {
+    const html = render({ data, scope: "campinas" });
+    expect(html).toContain("Posto A");
+    expect(html).not.toContain("Posto D");
+    expect(html).toContain(
+      "2 estações com dados e 1 sem dados nesta janela, na região de Campinas.",
+    );
+    expect(render({ data, scope: "state" })).toContain(
+      "3 estações com dados e 1 sem dados nesta janela, no estado de São Paulo.",
+    );
+    expect(render({ data })).toContain(
+      "1 estação com dados e 0 sem dados nesta janela, na Grande São Paulo.",
+    );
+  });
+
+  it("replaces the flood list outside the capital's region", () => {
+    const html = render({ data, scope: "campinas" });
+    expect(html).toContain(NO_DATA);
+    expect(html).not.toContain("Nenhum alagamento");
+    for (const scope of ["grande-sao-paulo", "state"] as const) {
+      expect(render({ data, scope })).not.toContain(NO_DATA);
+      expect(render({ data, scope })).toContain("Nenhum alagamento");
+    }
+  });
+
+  it("never says that it didn't rain where there is no station", () => {
+    const html = render({ data, scope: "marilia" });
+    expect(html).toContain("Nenhuma estação nesta região.");
+    expect(html).not.toContain("registrou chuva");
+    expect(html).not.toContain("0 estações");
+  });
+
+  it("offers the regions right after the search, and the city's note", () => {
+    const note = "Nenhuma estação de chuva em Guaraci.";
+    const html = render({ data, scope: "campinas", cityNote: note });
+    expect(html).toContain("Chuva em São Paulo");
+    expect(html).toContain("Todo o estado");
+    expect(html).toMatch(/<option[^>]*value="campinas"[^>]*selected/);
+    const order = ["BUSCA", "Região", note, "PERTO"].map((t) =>
+      html.indexOf(t),
+    );
+    expect(order).toEqual(order.toSorted((a, b) => a - b));
+    expect(order).not.toContain(-1);
+  });
+});
+
 describe("RainPanel", () => {
   it("leads to the warnings from above what is near", () => {
     const html = render({ nearOpen: true, data: withWarnings([warning]) });
@@ -90,6 +180,20 @@ describe("RainPanel", () => {
     // Right above the section itself, there is nothing to lead to.
     expect(render({ data: withWarnings([warning]) })).not.toContain(
       "aviso oficial em vigor",
+    );
+  });
+
+  it("counts there only the warnings for the visitor's city", () => {
+    const other = { ...warning, id: "inmet:2", cities: ["3506003"] };
+    const data = withWarnings([warning, other]);
+    const props = { nearOpen: true, data, scope: "bauru" as const };
+    expect(render({ ...props, visitorCities: ["3506003"] })).toContain(
+      "1 aviso oficial em vigor",
+    );
+    expect(render(props)).toContain("2 avisos oficiais em vigor");
+    // In Bauru's region, but not for the visitor's city.
+    expect(render({ ...props, visitorCities: ["3514502"] })).not.toContain(
+      "oficial em vigor",
     );
   });
 
@@ -128,6 +232,17 @@ describe("RainPanel", () => {
     expect(render({ chosenFlood })).not.toContain("R ESCOLHIDA");
   });
 
+  it("says when the chosen warning's area couldn't load", () => {
+    const FAILED = "Não foi possível mostrar a área do aviso.";
+    const data = withWarnings([warning]);
+    const failed = { data, warningAreaFailed: true };
+    const html = render({ ...failed, warning: warning.id });
+    expect(html).toContain(FAILED);
+    expect(html).toContain("Tentar de novo");
+    expect(render(failed)).not.toContain(FAILED);
+    expect(render({ data, warning: warning.id })).not.toContain(FAILED);
+  });
+
   it("offers what is near right after the search", () => {
     const html = render();
     const order = ["BUSCA", "PERTO", "Alagamentos"].map((t) => html.indexOf(t));
@@ -138,10 +253,13 @@ describe("RainPanel", () => {
   it("says what the estimated areas are, and aren't, while they show", () => {
     const LABEL = "Áreas de inundação estimadas";
     const NOTE =
-      "Estimativa da Prefeitura para uma chuva que ocorre, em média, uma vez a cada 100 anos. Não mostra onde está alagado agora, e fora dela também pode alagar. Só nas bacias já estudadas pela Prefeitura.";
+      "Só para a capital: estimativa da Prefeitura de São Paulo para uma chuva que ocorre, em média, uma vez a cada 100 anos. Não mostra onde está alagado agora, e fora dela também pode alagar. Só nas bacias já estudadas pela Prefeitura.";
     expect(render()).toContain(LABEL);
-    expect(render()).not.toContain("Estimativa da Prefeitura");
+    expect(render()).not.toContain("estimativa da Prefeitura");
     expect(render({ showAreas: true })).toContain(NOTE);
+    const UNKNOWN = "Nesta região não há estimativa";
+    expect(render({ showAreas: true })).not.toContain(UNKNOWN);
+    expect(render({ showAreas: true, scope: "campinas" })).toContain(UNKNOWN);
   });
 
   it("keeps the areas' switch and note without readings", () => {
@@ -158,9 +276,9 @@ describe("RainPanel", () => {
     ]) {
       const off = render(props);
       expect(off).toContain("Áreas de inundação estimadas");
-      expect(off).not.toContain("Estimativa da Prefeitura");
+      expect(off).not.toContain("estimativa da Prefeitura");
       const on = render({ ...props, showAreas: true, areasFailed: true });
-      expect(on).toContain("Estimativa da Prefeitura");
+      expect(on).toContain("estimativa da Prefeitura");
       expect(on).toContain("Só nas bacias já estudadas pela Prefeitura.");
       expect(on).toContain("Carregar as áreas de novo");
     }

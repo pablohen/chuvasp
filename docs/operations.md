@@ -21,7 +21,7 @@ Set these in Vercel, for Production and for Preview if you use previews:
 3. The run finished well under 60 seconds in Vercel's logs.
 4. `coverage.read` in `GET /api/floods` grows with each run while the history fills. The first time takes about 30 hours.
 
-To undo a release, use Vercel's instant rollback to the previous deployment. Older versions ignore collections they don't know, so the database needs no change.
+To undo a release, use Vercel's instant rollback to the previous deployment. Older versions ignore collections they don't know, so the database needs no change. Versions from before the whole state would show the other cities' stations for up to 7 days, under "Grande São Paulo": delete them from `stations` and `levels`, by `city`, after such a rollback. They may also show a city's code instead of its name in a warning, until their next collection. Tabs opened before the rollback get only Greater São Paulo, and say that the other warnings weren't read.
 
 ## When something fails
 
@@ -40,10 +40,11 @@ The last error of each source is also in the `sources` collection, in `lastError
 ## Rebuilding generated files
 
 ```sh
+bun scripts/build-cities.ts        # cities, regions and borders
 bun scripts/build-streets.ts       # street names and district borders
 bun scripts/build-flood-areas.ts   # estimated flood areas
 ```
 
-Both keep their downloads in `.cache/`. Delete the file or folder there to get newer data. The flood areas take 22 requests of about 35 seconds each.
+They keep their downloads in `.cache/`. Delete the file or folder there to get newer data. The flood areas take 22 requests of about 35 seconds each.
 
 After changing the streets or the matching rules, raise `PLACE_VERSION` in `src/features/floods/place.ts`. Every past day is then read from CGE again, 6 per run, over about 30 hours.
