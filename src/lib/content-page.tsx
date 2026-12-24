@@ -26,6 +26,9 @@ export function ContentPage({
             <Anchor size="sm" renderRoot={(p) => <Link {...p} to="/" />}>
               Ver o mapa de agora
             </Anchor>
+            <Anchor size="sm" renderRoot={(p) => <Link {...p} to="/cities" />}>
+              Chuva por município
+            </Anchor>
             <Text size="xs" c="dimmed">
               Este site não é um serviço de emergência. Defesa Civil: 199.
             </Text>

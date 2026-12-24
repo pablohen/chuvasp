@@ -11,6 +11,7 @@ What we learned about each source. We found no public documentation for the feed
 | GeoSampa        | Flood areas, borders     | City of São Paulo; areas only in part | By hand, with `scripts/` |
 | IBGE            | Cities, regions, borders | State                                 | By hand, with `scripts/` |
 | OpenStreetMap   | Street names and shapes  | City of São Paulo                     | By hand, with `scripts/` |
+| CHIRPS v3       | Usual rain per month     | State, in cells of 0.05°              | By hand, with `scripts/` |
 | OpenFreeMap     | The basemap              | World                                 | By the browser           |
 
 Licences and credits are in the [README](../README.md#data-licences) and on `/about`. We found no published licence for the data read from SIBH, INMET, Cemaden and CGE.
@@ -31,6 +32,28 @@ Licences and credits are in the [README](../README.md#data-licences) and on `/ab
 - The trend compares the last hour with the two before. A change of 10 cm or more is rising or falling, and one over 10 m is a broken sensor.
 - The same sensor can be listed under two owners. Exact copies within 1 km are merged.
 - `measurements?station_prefix_ids[]=…` gives one station's hours. It answers an unknown station with an empty list, not an error.
+
+### Totals for a past day
+
+- `hours` also takes decimals, up to 72. The window from a day's start minus the window from its end is that day's total: it matched the raw readings.
+- A single 24-hour window read just after midnight is up to 1.2 mm off and misses late readings, so a day is read from 02:00.
+- INMET's windows are 3 hours longer, for its stamps.
+- `group_type=day` uses UTC days, so it isn't used.
+
+### A day's readings
+
+- SP Águas, SAISP and Sabesp usually send one every 10 minutes (144 a day). Cemaden, ANA and INMET send one an hour (24), and some send more in rain.
+- `measurement_gap` is often wrong when it says an hour or more.
+- So a station has a total only with at least 20 readings, at least 3 in each 6-hour quarter and, if it reports more than hourly, 80% of those its gap promises. INMET only needs the count.
+- Late readings are rare. From 21:00 on 23 December 2026 to 01:00, Cemaden's and ANA's were missing, and still were 13 hours later.
+
+### Which gauges speak for a flood
+
+- `measurements?…&group_type=minute` with `start_date` and `end_date` gives raw readings, stamped UTC (`2026/12/17 04:00`), for at most 10 stations. A day takes 1 to 8 seconds, older ones up to 15.
+- **Only SAISP, SP Águas and Sabesp gauges count.** Cemaden's and INMET's often read far under their neighbours: on 16 December 2026, 7 of 12 Cemaden gauges read under 20% of them.
+- **A gauge can be stuck.** SAISP's 33702 sent 0.0 all of 1 February 2025 while most others had 13 to 86 mm. One under 10% of the others' median is dropped, when that median is at least 10 mm.
+- SIBH's gap isn't trusted here either: a gauge needs a reading in each of the 3 hours, and 80% of those its usual spacing that day promises.
+- CGE's start time looks like a report's: many floods share one, and much rain falls after it. So the period runs an hour past it.
 
 ## INMET
 
@@ -74,6 +97,14 @@ Licences and credits are in the [README](../README.md#data-licences) and on `/ab
 - The cities come from `servicodados.ibge.gov.br/api/v1/localidades/estados/35/municipios`, and the borders from its `v3/malhas`, at the lowest quality, rounded to 3 decimals: they can be off by several hundred metres.
 - No two cities in the state share a name, so a station's city name is enough to find its region.
 - The panel's regions are IBGE's 11 intermediate ones. São Paulo's is split by its two immediate regions: São Paulo, exactly the 39 cities of Greater São Paulo, and Santos.
+
+## CHIRPS
+
+The usual rain is the 1991 to 2020 mean of each month, from [CHIRPS v3](https://data.chc.ucsb.edu/products/CHIRPS/v3.0) of the Climate Hazards Center, UC Santa Barbara (CC BY 4.0), which blends satellites and rain gauges. `scripts/build-normals.ts` averages it and divides it by the same project's factors for what gauges fail to catch. Credit it, and say that it was adjusted.
+
+- It is an estimate. At 6 inland stations, the yearly total was within 8% of INMET's.
+- **It is weak on the coast and in the Serra do Mar**, where rain changes within a few kilometres. A cell is `rough` when the yearly totals in the 5 × 5 cells around it spread by more than 22% of their mean.
+- Judge a station by the cell at its own position. A city's middle can be smooth while its stations are not, as in Campos do Jordão.
 
 ## OpenStreetMap
 

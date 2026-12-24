@@ -25,6 +25,24 @@ const BY_NAME = new Map([...CITIES.values()].map((c) => [c.name, c]));
 
 export const cityNamed = (name: string): City | undefined => BY_NAME.get(name);
 
+/** "Santa Bárbara d'Oeste" is "santa-barbara-doeste". */
+export const citySlug = (name: string): string =>
+  name
+    .normalize("NFD")
+    .replace(/\p{M}|['’]/gu, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-");
+
+const BY_SLUG = new Map([...CITIES.values()].map((c) => [citySlug(c.name), c]));
+
+export const cityBySlug = (slug: string): City | undefined => BY_SLUG.get(slug);
+
+/** The middle of the city's box, where distances to it are measured from. */
+export function middleOf({ bounds }: City): { lat: number; lon: number } {
+  const [west, south, east, north] = bounds;
+  return { lat: (south + north) / 2, lon: (west + east) / 2 };
+}
+
 /** Whether a city is one of the metro area's 39. */
 export const isMetro = (code: string): boolean =>
   CITIES.get(code)?.region === "grande-sao-paulo";

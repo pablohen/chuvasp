@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import type { Flood } from "~/features/rain/schemas";
 import {
+  floodRainText,
   floodStatus,
   floodsProblem,
   floodsProblemSpoken,
@@ -194,5 +195,70 @@ describe("noFloodsText", () => {
       text,
     );
     expect(noFloodsText(ok, [old], NOW)).toContain("se já acabou.");
+  });
+});
+
+describe("floodRainText", () => {
+  const rain = {
+    station: "Córrego Itaquera",
+    km: 0.6234,
+    from: "2026-12-16T11:31:00.000Z",
+    to: "2026-12-16T14:31:00.000Z",
+    mm: 50,
+  };
+
+  it("names the gauge, its distance and the times", () => {
+    expect(floodRainText(rain, "intersection")).toBe(
+      "Entre 8:31 e 11:31, choveu 50 mm na estação Córrego Itaquera, a 0,6 km.",
+    );
+    expect(floodRainText({ ...rain, km: 2, mm: 12.4 }, "intersection")).toBe(
+      "Entre 8:31 e 11:31, choveu 12,4 mm na estação Córrego Itaquera, a 2,0 km.",
+    );
+  });
+
+  it("says that the flood may be further when only its street is known", () => {
+    expect(floodRainText(rain, "street")).toBe(
+      "Entre 8:31 e 11:31, choveu 50 mm na estação Córrego Itaquera, a 0,6 km ou mais.",
+    );
+    expect(floodRainText({ ...rain, mm: 0 }, "street")).toBe(
+      "Entre 8:31 e 11:31, a estação Córrego Itaquera, a 0,6 km ou mais, não registrou chuva.",
+    );
+  });
+
+  it("says only that the gauge registered none, never that it didn't rain", () => {
+    expect(floodRainText({ ...rain, mm: 0 }, "intersection")).toBe(
+      "Entre 8:31 e 11:31, a estação Córrego Itaquera, a 0,6 km, não registrou chuva.",
+    );
+  });
+
+  it("never says 0,0 km", () => {
+    const near = { ...rain, km: 0.0999 };
+    const dry = { ...near, mm: 0 };
+    expect(floodRainText(near, "intersection")).toBe(
+      "Entre 8:31 e 11:31, choveu 50 mm na estação Córrego Itaquera, a menos de 100 m.",
+    );
+    expect(floodRainText(dry, "intersection")).toBe(
+      "Entre 8:31 e 11:31, a estação Córrego Itaquera, a menos de 100 m, não registrou chuva.",
+    );
+    expect(floodRainText(near, "street")).toBe(
+      "Entre 8:31 e 11:31, choveu 50 mm na estação Córrego Itaquera, perto dessa rua.",
+    );
+    expect(floodRainText(dry, "street")).toBe(
+      "Entre 8:31 e 11:31, a estação Córrego Itaquera, perto dessa rua, não registrou chuva.",
+    );
+    expect(floodRainText({ ...rain, km: 0.1 }, "intersection")).toContain(
+      "a 0,1 km.",
+    );
+  });
+
+  it("gives the clock times of a period that crosses midnight", () => {
+    const over = (from: string, to: string) =>
+      floodRainText({ ...rain, from, to }, "intersection");
+    expect(
+      over("2026-12-16T01:10:00.000Z", "2026-12-16T04:10:00.000Z"),
+    ).toStartWith("Entre 22:10 e 1:10, ");
+    expect(
+      over("2026-12-16T00:10:00.000Z", "2026-12-16T03:10:00.000Z"),
+    ).toStartWith("Entre 21:10 e 0:10, ");
   });
 });

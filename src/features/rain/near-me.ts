@@ -1,9 +1,10 @@
 import { floodPhase } from "~/features/floods/active";
+import { floodKm } from "~/features/floods/distance";
 import type { Flood, Station } from "./schemas";
 import { CITIES } from "../area/cities";
 import type { Scope } from "../area/regions";
 import { citiesNear, type CityShapes } from "../area/shapes";
-import { distanceKm, kmToLine, nearest } from "./view";
+import { nearest } from "./view";
 
 /** What the browser's geolocation gave: a position, or its error code. */
 export type Position = { lat: number; lon: number } | { errorCode: 1 | 2 | 3 };
@@ -36,18 +37,6 @@ const LIMIT = 5;
 const BORDER_KM = 2;
 const FAR_KM = 15;
 const PERMISSION_DENIED = 1;
-
-/**
- * How far a flood is, or null without a place. Somewhere along a street, it
- * may be further than the street's nearest point, never closer.
- */
-function floodKm({ place }: Flood, at: { lat: number; lon: number }) {
-  if (place.precision === "none") return null;
-  if (place.precision === "intersection")
-    return distanceKm(at, { lon: place.at[0], lat: place.at[1] });
-  const km = Math.min(...place.lines.map((line) => kmToLine(at, line)));
-  return Number.isFinite(km) ? km : null;
-}
 
 /**
  * Runs in the browser only: the visitor's position is never sent anywhere.

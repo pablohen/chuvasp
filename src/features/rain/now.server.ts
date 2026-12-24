@@ -3,6 +3,7 @@ import { cityNamed, isMetro } from "~/features/area/cities";
 import { loadFloods } from "~/features/floods/collect.server";
 import type { LevelDoc } from "~/features/levels/collect.server";
 import { loadWarnings } from "~/features/warnings/collect.server";
+import { shareRead } from "~/lib/share-read.server";
 import type { SnapshotDoc, SourceDoc, StationDoc } from "./collect.server";
 import type { NowResponse, SourceStatus } from "./schemas";
 
@@ -77,3 +78,6 @@ export async function buildNow(
     floods,
   };
 }
+
+/** The whole state's, shared by the requests of 60 s: never change it. */
+export const loadState = shareRead((db, now) => buildNow(db, now, "state"));

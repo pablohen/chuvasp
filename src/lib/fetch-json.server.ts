@@ -2,13 +2,17 @@ const TIMEOUT_MS = 20_000;
 /** The longest real page has 68 KB. */
 const MAX_PAGE_MB = 3;
 
-/** A public source's JSON, with one retry. Errors start with `label`. */
+/**
+ * A public source's JSON, with one retry unless `attempts` is 1. Errors start
+ * with `label`.
+ */
 export async function fetchJson(
   url: string,
   label: string,
   fetcher: typeof fetch = fetch,
+  attempts: 1 | 2 = 2,
 ): Promise<unknown> {
-  return withRetry(url, label, fetcher, (res) => res.json());
+  return withRetry(url, label, fetcher, (res) => res.json(), attempts);
 }
 
 /** The body as text, giving up as soon as it is too long. */

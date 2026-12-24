@@ -1,9 +1,9 @@
 import { QueryClient } from "@tanstack/react-query";
 
 /**
- * TanStack Query defaults for the app. Queries only run in the browser
- * (readings change too often to embed in SSR HTML), so one client per
- * page load is enough.
+ * TanStack Query defaults for the app. Queries only run in the browser, so one
+ * client per page load is enough. Only a city's page has readings in its HTML:
+ * they come from its loader, and its query starts from them.
  */
 export function createQueryClient() {
   return new QueryClient({

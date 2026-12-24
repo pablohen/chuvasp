@@ -12,7 +12,7 @@ import { ArrowLeftIcon, ArrowRightIcon } from "@phosphor-icons/react";
 import { CatchBoundary, ClientOnly, Link } from "@tanstack/react-router";
 import { lazy, Suspense, useMemo, useRef, useState } from "react";
 import type { Flood } from "~/features/rain/schemas";
-import { dayOf, readEarly } from "../days";
+import { dayOf, isUnsettled, readEarly } from "../days";
 import type { FloodDayResponse } from "../history-schemas";
 import {
   dayText,
@@ -31,10 +31,13 @@ import { FLOOD_ICONS, type FloodIcon, floodIconOf } from "../icons";
 import {
   activeText,
   COVERAGE,
+  floodRainText,
   floodsProblem,
   ICON_LABELS,
   LINE_MEANING,
   noEndText,
+  RAIN_NOT_READ,
+  RAIN_NOTE,
   unplacedText,
 } from "../text";
 import classes from "./FloodDay.module.css";
@@ -121,10 +124,12 @@ function Legend({ floods, nowMs }: { floods: Flood[]; nowMs: number }) {
 function Floods({
   day,
   items,
+  rain,
   nowMs,
 }: {
   day: string;
   items: Flood[];
+  rain: FloodDayResponse["rain"];
   nowMs: number;
 }) {
   const { floods, atMs } = useMemo(
@@ -139,6 +144,19 @@ function Floods({
   const selected = floods.find((f) => f.id === selectedId);
   const rowsRef = useRef(new Map<string, HTMLLIElement>());
   const unplaced = floods.filter((f) => f.place.precision === "none").length;
+
+  const rainText = ({ id, place: { precision } }: Flood) => {
+    const near = rain?.[id];
+    return near && precision !== "none"
+      ? floodRainText(near, precision)
+      : undefined;
+  };
+  // Today's and yesterday's isn't read yet, by design: nothing to say.
+  const rainNote = floods.some(rainText)
+    ? RAIN_NOTE
+    : rain || isUnsettled(day, nowMs)
+      ? null
+      : RAIN_NOT_READ;
 
   const group = (list: Flood[], title: string) =>
     list.length > 0 && (
@@ -163,6 +181,7 @@ function Floods({
                 nowMs={atMs}
                 selected={f.id === selected?.id}
                 onSelect={setSelectedId}
+                rain={rainText(f)}
               />
             </li>
           ))}
@@ -219,6 +238,11 @@ function Floods({
               {unplacedText(unplaced)}
             </Text>
           )}
+          {rainNote && (
+            <Text size="xs" c="dimmed">
+              {rainNote}
+            </Text>
+          )}
         </Stack>
         {group(active, activeText(active.length))}
         {group(unknown, noEndText(unknown, atMs))}
@@ -233,7 +257,7 @@ function Floods({
 
 function Read({
   day,
-  data: { readAt, items, openBefore = 0 },
+  data: { readAt, items, rain, openBefore = 0 },
   nowMs,
 }: {
   day: string;
@@ -282,7 +306,7 @@ function Read({
       {older}
       {items.length > 0 ? (
         // A new day gets a new map, around its own floods.
-        <Floods key={day} day={day} items={items} nowMs={nowMs} />
+        <Floods key={day} day={day} items={items} rain={rain} nowMs={nowMs} />
       ) : (
         // With an old read of today, nobody knows. And beside yesterday's open
         // floods, it would sound as if there were none now.

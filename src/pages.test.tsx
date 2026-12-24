@@ -14,10 +14,15 @@ import {
   RouterContextProvider,
   RouterProvider,
 } from "@tanstack/react-router";
+import { createServerEntry } from "@tanstack/react-start/server";
 import { renderToStaticMarkup } from "react-dom/server";
+import { CITIES, citySlug } from "~/features/area/cities";
+import { REGIONS } from "~/features/area/regions";
 import { floodDayQuery } from "~/features/floods/use-flood-history";
 import { getRouter } from "./router";
 import { Route as AboutRoute } from "./routes/about";
+import { Route as CityRoute } from "./routes/cities.$slug";
+import { Route as CitiesRoute } from "./routes/cities.index";
 import { Route as DayRoute } from "./routes/floods.$day";
 
 const routerAt = (path: string) => {
@@ -107,6 +112,184 @@ describe("/floods/$day", () => {
   });
 });
 
+describe("/cities", () => {
+  const load = async () => {
+    const router = routerAt("/cities");
+    await router.load();
+    return renderToStaticMarkup(<RouterProvider router={router} />);
+  };
+
+  it("links every city, under its region, from A to Z", async () => {
+    const html = await load();
+    const sections = html.split(/<h2[^>]*>/).slice(1);
+    expect(sections.map((s) => s.slice(0, s.indexOf("</h2>")))).toEqual(
+      REGIONS.map((r) => r.name),
+    );
+    for (const [i, { slug }] of REGIONS.entries()) {
+      const links = [...sections[i]!.matchAll(/href="\/cities\/([^"]+)"/g)];
+      expect(links.map((m) => m[1])).toEqual(
+        [...CITIES.values()]
+          .filter((c) => c.region === slug)
+          .map((c) => c.name)
+          .toSorted((a, b) => a.localeCompare(b, "pt-BR"))
+          .map(citySlug),
+      );
+    }
+    expect(html.match(/href="\/cities\/[^"]+"/g)).toHaveLength(645);
+  });
+
+  it("is kept by the CDN for a day, and asked for again by browsers", () => {
+    const headers = CitiesRoute.options.headers as unknown as () => object;
+    expect(headers()).toEqual({
+      "Cache-Control": "public, max-age=0, s-maxage=86400",
+    });
+  });
+
+  it("has its title and canonical link, and the footer leads to it", async () => {
+    const html = await load();
+    expect(html).toContain("<title>Chuva por município · ChuvaSP</title>");
+    expect(html).toContain(
+      '<link rel="canonical" href="https://chuvasp-five.vercel.app/cities"/>',
+    );
+    expect(html).toMatch(
+      /<a[^>]*href="\/cities"[^>]*>Chuva por município<\/a>/,
+    );
+  });
+});
+
+describe("every page", () => {
+  /** What the route itself puts in the head, for an address with a query. */
+  const heads = async (path: string) => {
+    const router = routerAt(path);
+    await router.load();
+    return router.state.matches.at(-1);
+  };
+
+  it("names its address for search engines, without a query", async () => {
+    for (const [path, address] of [
+      ["/?h=6&region=campinas", "/"],
+      ["/floods?x=1", "/floods"],
+      ["/floods/2026-12-16?x=1", "/floods/2026-12-16"],
+      ["/about", "/about"],
+      ["/cities", "/cities"],
+    ] as const) {
+      const links = (await heads(path))?.links as { rel: string }[] | undefined;
+      expect([path, links?.filter((l) => l.rel === "canonical")]).toEqual([
+        path,
+        [
+          {
+            rel: "canonical",
+            href: `https://chuvasp-five.vercel.app${address}`,
+          },
+        ] as never,
+      ]);
+    }
+    expect((await heads("/floods/2024-12-31"))?.links ?? []).toEqual([]);
+  });
+
+  it("promises no measurement in a city without a station", () => {
+    type Head = (ctx: { params: { slug: string } }) => {
+      meta: { name?: string; content?: string }[];
+    };
+    const describe = (route: { options: { head?: unknown } }, slug = "") =>
+      (route.options.head as Head)({ params: { slug } }).meta.find(
+        (m) => m.name === "description",
+      )?.content ?? "";
+    const names = [...CITIES.values()].map((c) => c.name);
+    for (const name of names) {
+      const text = describe(CityRoute, citySlug(name));
+      expect(text).toContain(`estações de ${name} ou nas mais próximas`);
+      expect(text.length).toBeLessThanOrEqual(160);
+    }
+    const all = describe(CitiesRoute);
+    expect(all).toContain("ou nas mais próximas");
+    expect(all.length).toBeLessThanOrEqual(160);
+  });
+});
+
+describe("/cities/$slug", () => {
+  // Without a database, the page still renders.
+  const uri = process.env.MONGODB_URI;
+  let log: ReturnType<typeof spyOn>;
+  beforeEach(() => {
+    log = spyOn(console, "error").mockImplementation(() => {});
+    delete process.env.MONGODB_URI;
+  });
+  afterEach(() => {
+    log.mockRestore();
+    if (uri !== undefined) process.env.MONGODB_URI = uri;
+  });
+
+  /** The loader sets the response's status, so it needs a request. */
+  async function open(path: string) {
+    const router = routerAt(path);
+    await createServerEntry({
+      fetch: async () => {
+        await router.load();
+        return new Response();
+      },
+    }).fetch(new Request(`http://localhost${path}`));
+    return router;
+  }
+
+  it("has the city's title and canonical link", async () => {
+    const router = await open("/cities/campinas");
+    const html = renderToStaticMarkup(<RouterProvider router={router} />);
+    expect(html).toMatch(/<h1[^>]*>Chuva em Campinas<\/h1>/);
+    expect(html).toContain("Tentar de novo");
+    expect(html).toContain("<title>Chuva em Campinas · ChuvaSP</title>");
+    expect(html).toContain(
+      '<link rel="canonical" href="https://chuvasp-five.vercel.app/cities/campinas"/>',
+    );
+  });
+
+  it("doesn't find a city that isn't in the state", async () => {
+    const router = await open("/cities/nada");
+    const html = renderToStaticMarkup(<RouterProvider router={router} />);
+    expect(html).toContain("Página não encontrada</h1>");
+    expect(html).not.toContain('rel="canonical"');
+  });
+
+  const enter = (slug: string) => {
+    try {
+      (
+        CityRoute.options.beforeLoad as unknown as (ctx: {
+          params: { slug: string };
+        }) => void
+      )({ params: { slug } });
+    } catch (thrown) {
+      return thrown as {
+        options?: { statusCode: number; params: { slug: string } };
+        isNotFound?: boolean;
+      };
+    }
+  };
+
+  it("redirects for good to the address in small letters", () => {
+    for (const [slug, to] of [
+      ["Campinas", "campinas"],
+      ["São Paulo", "sao-paulo"],
+    ] as const)
+      expect(enter(slug)?.options).toMatchObject({
+        statusCode: 308,
+        params: { slug: to },
+      });
+    expect(enter("campinas")).toBeUndefined();
+    expect(enter("nada")?.isNotFound).toBe(true);
+  });
+
+  it("is cached for 3 minutes, but never without data", () => {
+    const headers = CityRoute.options.headers as unknown as (ctx: {
+      loaderData: unknown;
+    }) => Record<string, string>;
+    expect(headers({ loaderData: {} })["Cache-Control"]).toBe(
+      "public, max-age=0, s-maxage=180, stale-while-revalidate=60",
+    );
+    for (const loaderData of [null, undefined])
+      expect(headers({ loaderData })["Cache-Control"]).toBe("no-store");
+  });
+});
+
 describe("/about", () => {
   const About = AboutRoute.options.component!;
   const html = renderToStaticMarkup(
@@ -134,9 +317,26 @@ describe("/about", () => {
       "https://openmaptiles.org/",
       "https://openfreemap.org/",
       "https://creativecommons.org/licenses/by-sa/4.0/deed.pt-br",
+      "https://www.chc.ucsb.edu/data/chirps3",
+      "https://creativecommons.org/licenses/by/4.0/",
     ])
       expect(html).toContain(`href="${url}"`);
     expect(text).toContain("limites das subprefeituras");
+    expect(text).toContain("CHIRPS v3");
+    expect(text).toContain("Climate Hazards Center, UC Santa Barbara");
+    expect(text).toMatch(/calculou a média .* e a ajustou/);
+  });
+
+  it("says how the usual rain is estimated, and where it is weak", () => {
+    expect(text).toContain("O usual de cada mês é uma estimativa");
+    expect(text).toContain("em quase todo o litoral e na serra");
+    expect(text).not.toMatch(/média histórica|normal climatológica/i);
+  });
+
+  it("says that opening a city's page tells the server which", () => {
+    expect(text).toContain(
+      "a página de uma cidade, o ChuvaSP recebe o nome dela",
+    );
   });
 
   it("says who learns which region is on the map", () => {
