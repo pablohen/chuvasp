@@ -1,14 +1,15 @@
 # ChuvaSP
 
-Live map of rain, river levels, official warnings and flooded streets in the São Paulo metro area. Measurements come from the automatic stations published by SIBH (SP Águas), warnings from INMET and Cemaden, and flooded streets from CGE, the city's emergency centre. A sibling of FocosBR, which does the same for fire hotspots.
+Live map of rain, river levels and official warnings in the state of São Paulo, and flooded streets in its capital. Measurements come from the automatic stations published by SIBH (SP Águas), warnings from INMET and Cemaden, and flooded streets from CGE, the city's emergency centre. A sibling of FocosBR, which does the same for fire hotspots.
 
 Built with TanStack Start, Mantine, MapLibre GL and MongoDB, on Bun.
 
 ## What it shows
 
-- Rain over the last 1, 6 or 24 hours at about 400 stations in the 39 municipalities.
+- Rain over the last 1, 6 or 24 hours at about 1,100 stations across the state.
+- Lists and warnings for one of 12 regions, or for the whole state.
 - Where it rained most, and the stations nearest to you. Your location never leaves the browser.
-- Whether about 220 river stations are rising, steady or falling. The app never judges flood risk.
+- Whether about 660 river stations are rising, steady or falling. The app never judges flood risk.
 - INMET and Cemaden warnings about rain, floods and landslides. INMET warnings about heat, cold, frost and dry air are left out.
 - Flooded streets reported by CGE in the city of São Paulo: which are still active, which can't be crossed, and when they ended.
 - The flood history since 1 January 2025, day by day, with the streets reported most often.
@@ -27,8 +28,11 @@ Two other sets of files are adapted from [GeoSampa](https://geosampa.prefeitura.
 - `public/flood-areas/*.png`: the estimated flood areas, painted into images. `bun scripts/build-flood-areas.ts` rebuilds them from the pages kept in `.cache/flood-areas`; delete that folder to fetch the areas again, which takes 22 slow requests.
 - `src/features/floods/subprefectures.json`: the borders of the subprefectures, simplified. `bun scripts/build-streets.ts` rebuilds it too, from `.cache/subprefectures.json`.
 
+The city borders in `public/city-shapes.json`, and the cities and regions in `src/features/area/cities.json`, come from [IBGE](https://servicodados.ibge.gov.br/api/docs/), simplified. `bun scripts/build-cities.ts` rebuilds them.
+
 ## Limits
 
+- More than half of the 645 cities have no rain station. The app says so, and how far the nearest one is.
 - Readings are automatic and unvalidated. This is not an emergency service: in Brazil, call Defesa Civil at 199.
 - Flooded streets cover only the city of São Paulo, and only what CGE was told. A street that isn't listed may be flooded too.
 - CGE gives street names, not coordinates. Some floods appear as a line along the street, and some only in the list.

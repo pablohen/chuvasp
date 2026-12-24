@@ -46,14 +46,16 @@ Indexes and collections are created by the first run that needs them. There are 
 
 ## APIs
 
-| Route                   | Returns                                             | CDN cache                                            |
-| ----------------------- | --------------------------------------------------- | ---------------------------------------------------- |
-| `GET /api/now`          | Everything the map shows, with each source's status | 60 s                                                 |
-| `GET /api/stations/:id` | A station's last 24 hours, read from SIBH on demand | 10 min                                               |
-| `GET /api/floods`       | Days with floods, most reported streets, coverage   | 60 s                                                 |
-| `GET /api/floods/:day`  | One day's floods                                    | 60 s while the day can change or is unread, then 1 h |
-| `GET /api/health`       | Bun version, region and whether MongoDB answers     | None                                                 |
-| `POST /api/collect`     | Each collector's result. Needs `CRON_SECRET`        | None                                                 |
+| Route                   | Returns                                                         | CDN cache                                            |
+| ----------------------- | --------------------------------------------------------------- | ---------------------------------------------------- |
+| `GET /api/now`          | Everything the map shows, with each source's status (see below) | 60 s                                                 |
+| `GET /api/stations/:id` | A station's last 24 hours, read from SIBH on demand             | 10 min                                               |
+| `GET /api/floods`       | Days with floods, most reported streets, coverage               | 60 s                                                 |
+| `GET /api/floods/:day`  | One day's floods                                                | 60 s while the day can change or is unread, then 1 h |
+| `GET /api/health`       | Bun version, region and whether MongoDB answers                 | None                                                 |
+| `POST /api/collect`     | Each collector's result. Needs `CRON_SECRET`                    | None                                                 |
+
+`GET /api/now?area=state` covers the whole state. Without the query, the answer has only the 39 cities of Greater São Paulo: tabs opened before December 2026 know no other city.
 
 The station and flood routes refuse query strings, since each one would be a new CDN entry. Errors are never cached.
 
@@ -61,7 +63,9 @@ Response types come from the Zod schemas in `src/features/rain/schemas.ts` and `
 
 ## Browser
 
-- `/` is the map. It reads `/api/now` every minute while visible, and filters, searches and measures distances in the browser. The URL holds the view: time window, station, warning, flood and layers. It never holds the visitor's position.
+- `/` is the map. It reads `/api/now?area=state` every 3 minutes while visible, and filters, searches and measures distances in the browser. The URL holds the view: region, time window, station, warning, flood and layers. It never holds the visitor's position, city or region: "Perto de mim" changes the panel's region only in memory.
+- The map draws every station. The region limits only the lists and the warnings (`src/features/area/scope.ts`).
+- `public/city-shapes.json`, about 50 KB compressed, loads when a warning is chosen or "Perto de mim" is used.
 - `/floods` and `/floods/:day` are the flood history. Only the day page loads the map library.
 - `/about` lists the sources, licences and limits.
 
@@ -80,4 +84,4 @@ The street file is 7 MB, stays on the server and loads on the first flood that n
 
 ## Code layout
 
-`src/features/` has one folder per subject: `rain`, `levels`, `warnings`, `history` (a station's last 24 hours), `floods` and `search`. `src/lib/` is shared code, `src/routes/` holds pages and APIs, and `scripts/` rebuilds the generated files.
+`src/features/` has one folder per subject: `area` (cities, regions and borders), `rain`, `levels`, `warnings`, `history` (a station's last 24 hours), `floods` and `search`. `src/lib/` is shared code, `src/routes/` holds pages and APIs, and `scripts/` rebuilds the generated files.

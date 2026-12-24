@@ -29,9 +29,9 @@ const COLOR_SCHEME_SCRIPT = `try {
   document.documentElement.setAttribute("data-mantine-color-scheme", scheme);
 } catch (e) {}`;
 
-const TITLE = "ChuvaSP · Chuva na Grande São Paulo agora";
+const TITLE = "ChuvaSP · Chuva no estado de São Paulo agora";
 const DESCRIPTION =
-  "Mapa da chuva na Grande São Paulo, com as medições das estações automáticas nas últimas horas.";
+  "Mapa da chuva no estado de São Paulo, com as medições das estações automáticas nas últimas horas.";
 
 export const Route = createRootRoute({
   head: () => ({
