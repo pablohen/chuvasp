@@ -342,10 +342,8 @@ function Month({ city, data, nowMs }: SectionProps) {
   if (!data.months) return null;
   return (
     <Section id="month" title="Chuva do mês">
-      {data.stations.length === 0 && (
-        <Text size="sm">{noStationText(city.name, true)}</Text>
-      )}
       <CityMonth
+        withoutStation={data.stations.length === 0 ? city.name : undefined}
         rows={rainRows(data).map(({ station, name, place }) => ({
           id: station.id,
           name,

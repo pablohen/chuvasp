@@ -425,6 +425,95 @@ describe("CityPage", () => {
       expect(section.indexOf("CEMADEN")).toBeLessThan(section.indexOf("IAC"));
     });
 
+    describe("with few days", () => {
+      const LINE = "|Dezembro: ainda há dados de poucos dias.|";
+      const november = (...stations: RainMonth["stations"]): RainMonth => ({
+        month: "2026-11",
+        until: "2026-11-30",
+        elapsed: 30,
+        length: 30,
+        stations,
+      });
+      const three = ["1", "2", "3"].map((id) =>
+        station({ id, name: `Posto ${id}` }),
+      );
+      const section = (rest: Partial<CityResponse>, city = "Campinas") => {
+        const text = textOf(page(city, { stations: three, ...rest }));
+        return text.slice(text.indexOf(TITLE));
+      };
+      const few = (rest = {}) => total({ mm: 0, days: 1, ...rest });
+
+      it("says it once for all the stations, without any total", () => {
+        const text = section({
+          months: [december(few(), few({ id: "2" }))],
+        });
+        expect(text.split(LINE)).toHaveLength(2);
+        for (const words of ["Posto", "só há dados", "0 mm", USUAL_NOTE])
+          expect(text).not.toContain(words);
+      });
+
+      it("keeps a station that already passed the usual", () => {
+        const text = section({
+          months: [december(few(), few({ id: "2", mm: 400 }))],
+        });
+        expect(text).toContain(LINE);
+        expect(text).toContain("|Posto 2|");
+        expect(text).toContain(
+          "|Dezembro até ontem: 400 mm, com dados de 1 de 21 dias. Usual para o mês inteiro: 240 mm. Já choveu mais que o usual do mês inteiro.|",
+        );
+        expect(text).toContain(USUAL_NOTE);
+        expect(text).not.toContain("Posto 1");
+        expect(text).not.toContain("Posto 3");
+      });
+
+      it("still lists every station for the last month", () => {
+        const text = section({
+          months: [
+            december(few()),
+            november(total({ days: 30 }), total({ id: "2", days: 6 })),
+          ],
+        });
+        expect(text).toContain(LINE);
+        for (const words of [
+          "|Posto 1||Novembro: 96 mm, com dados de 30 de 30 dias.",
+          "|Posto 2||Novembro: só há dados de 6 de 30 dias.|",
+          "|Posto 3||Novembro: sem dados.|",
+        ])
+          expect(text).toContain(words);
+        expect(text).not.toContain("Dezembro até ontem");
+      });
+
+      it("counts each station's days when one has enough of them", () => {
+        const text = section({
+          months: [december(total(), few({ id: "2" }))],
+        });
+        expect(text).not.toContain(LINE);
+        expect(text).toContain(
+          "|Dezembro até ontem: só há dados de 1 de 21 dias.|",
+        );
+        expect(text).toContain("|Posto 3||Dezembro até ontem: sem dados.|");
+      });
+
+      it("announces no nearest stations when it lists none", () => {
+        const rest = {
+          stations: [],
+          nearest: [{ station: station({ city: "Lucélia" }), km: 12.3 }],
+        };
+        const line = section(
+          { ...rest, months: [december(few())] },
+          "Adamantina",
+        );
+        expect(line).toContain("|Nenhuma estação de chuva em Adamantina.|");
+        expect(line).toContain(LINE);
+        expect(line).not.toContain("mais próximas");
+        const listed = section(
+          { ...rest, months: [december(total())] },
+          "Adamantina",
+        );
+        expect(listed).toContain("Estas são as mais próximas:");
+      });
+    });
+
     it("says where the nearest stations are when the city has none", () => {
       const text = textOf(
         page("Adamantina", {
@@ -459,7 +548,16 @@ describe("CityPage", () => {
             until: "2026-12-21",
             elapsed: 21,
             length: 31,
-            stations: [],
+            stations: [
+              {
+                id: "s0",
+                mm: 96,
+                days: 21,
+                usual: 240,
+                rough: false,
+                suspect: false,
+              },
+            ],
           },
         ],
       });

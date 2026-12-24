@@ -4,9 +4,7 @@ import type { RainMonth } from "../city/schemas";
 import { dayOf } from "../floods/days";
 import type { RainMonthDoc } from "./collect.server";
 import { usualAt } from "./normals.server";
-
-/** The share of its days that the last month needs, at one station at least. */
-const MIN_SHARE = 0.9;
+import { hasEnoughDays } from "./text";
 
 /** This month (in Brasília) and the last one, with how many days are over. */
 function periodsAt(now: Date) {
@@ -67,7 +65,7 @@ export async function loadMonths(
       };
     });
     const isOver = period.elapsed === period.length;
-    if (isOver && !found.some((s) => s.days >= MIN_SHARE * period.length))
+    if (isOver && !found.some((s) => hasEnoughDays(s.days, period.length)))
       return [];
     return [{ ...period, until, stations: found }];
   });

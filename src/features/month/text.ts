@@ -10,6 +10,8 @@ export type Verdict = "passed" | "above" | "below" | "near" | null;
 /** A difference counts only when it is over both of these. */
 const MARGIN_SHARE = 0.25;
 const MARGIN_MM = 20;
+/** The share of the days that a total needs: less would look like little rain. */
+const MIN_SHARE = 0.9;
 /** How many days a judged month may lack. */
 const MAX_MISSING = 1;
 
@@ -30,6 +32,16 @@ const MONTH = new Intl.DateTimeFormat("pt-BR", {
 });
 
 const isOver = ({ elapsed, length }: Period) => elapsed >= length;
+const nameOf = ({ month }: Period) => {
+  const name = MONTH.format(Date.parse(`${month}-01`));
+  return `${name.charAt(0).toUpperCase()}${name.slice(1)}`;
+};
+/** This month's days up to the last one read, or all of a past month's. */
+const daysIn = (month: Period) =>
+  isOver(month) ? month.length : Number(month.until.slice(8));
+
+export const hasEnoughDays = (days: number, total: number): boolean =>
+  days >= MIN_SHARE * total;
 
 /** What the station's rain says beside the usual, if anything. */
 export function verdictOf(station: MonthStation, month: Period): Verdict {
@@ -52,17 +64,19 @@ export function monthText(
   nowMs: number,
 ): string {
   const over = isOver(month);
-  const name = MONTH.format(Date.parse(`${month.month}-01`));
   const lastDay = Number(month.until.slice(8));
   const until =
     month.until === dayOf(nowMs - DAY_MS)
       ? "ontem"
       : `o dia ${lastDay === 1 ? "1º" : lastDay}`;
-  const period = `${name.charAt(0).toUpperCase()}${name.slice(1)}${over ? "" : ` até ${until}`}`;
+  const period = `${nameOf(month)}${over ? "" : ` até ${until}`}`;
   if (!station) return `${period}: sem dados.`;
 
-  const total = over ? month.length : lastDay;
+  const total = daysIn(month);
   const verdict = verdictOf(station, month);
+  // Missing days can't undo "passed".
+  if (!hasEnoughDays(station.days, total) && verdict !== "passed")
+    return `${period}: só há dados de ${station.days} de ${total} dias.`;
   return [
     `${period}: ${mmText(station.mm)}, com dados de ${station.days} de ${total} ${total === 1 ? "dia" : "dias"}.`,
     station.usual !== null &&
@@ -71,4 +85,21 @@ export function monthText(
   ]
     .filter(Boolean)
     .join(" ");
+}
+
+/**
+ * One line for all the stations shown, when none has enough of this month's
+ * days: the same sentence at each would say no more. Null when one has.
+ */
+export function monthLine(
+  stations: (MonthStation | undefined)[],
+  month: Period,
+  nowMs: number,
+): string | null {
+  if (isOver(month)) return null;
+  if (stations.some((s) => s && hasEnoughDays(s.days, daysIn(month))))
+    return null;
+  return stations.some(Boolean)
+    ? `${nameOf(month)}: ainda há dados de poucos dias.`
+    : monthText(undefined, month, nowMs);
 }
