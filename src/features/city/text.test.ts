@@ -1,10 +1,17 @@
 import { describe, expect, it } from "bun:test";
-import { distanceText, regionTitle } from "./text";
+import { distanceText, moreText, regionTitle } from "./text";
 
 describe("regionTitle", () => {
   it("starts with a capital, without the article", () => {
     expect(regionTitle("campinas")).toBe("Região de Campinas");
     expect(regionTitle("grande-sao-paulo")).toBe("Grande São Paulo");
+  });
+});
+
+describe("moreText", () => {
+  it("counts the stations behind it", () => {
+    expect(moreText(130)).toBe("Mostrar as outras 130 estações");
+    expect(moreText(1)).toBe("Mostrar a outra estação");
   });
 });
 

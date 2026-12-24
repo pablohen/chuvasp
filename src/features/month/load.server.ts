@@ -8,14 +8,15 @@ import { usualAt } from "./normals.server";
 const MIN_SHARE = 0.9;
 
 /**
- * This month and the last one at these stations, or undefined when nothing was
- * stored for them.
+ * This month and the last one at these stations, or undefined when there is
+ * neither. This month stays even without data at any of them: the page says so.
  */
 export async function loadMonths(
   db: Db,
   stations: { id: string; lat: number; lon: number }[],
   now: Date,
 ): Promise<RainMonth[] | undefined> {
+  if (stations.length === 0) return undefined;
   const today = dayOf(now);
   const [year, month] = today.split("-").map(Number) as [number, number];
   const elapsed = Number(today.slice(8)) - 1;
@@ -36,6 +37,16 @@ export async function loadMonths(
   const docs = await db
     .collection<RainMonthDoc>("rainMonths")
     .find({ _id: { $in: periods.map((p) => p.month) } })
+    .project<Pick<RainMonthDoc, "_id" | "days" | "stations">>({
+      days: 1,
+      // The document has every station of the state.
+      stations: {
+        $filter: {
+          input: "$stations",
+          cond: { $in: ["$$this.id", stations.map((s) => s.id)] },
+        },
+      },
+    })
     .toArray();
 
   const months = periods.flatMap((period): RainMonth[] => {
@@ -57,8 +68,8 @@ export async function loadMonths(
       };
     });
     const isOver = period.elapsed === period.length;
-    const enough = isOver ? MIN_SHARE * period.length : 1;
-    if (!found.some((s) => s.days >= enough)) return [];
+    if (isOver && !found.some((s) => s.days >= MIN_SHARE * period.length))
+      return [];
     return [{ ...period, until, stations: found }];
   });
   return months.length > 0 ? months : undefined;
