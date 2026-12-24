@@ -1,10 +1,16 @@
 import { SITE_URL } from "./site";
 
+/** The address that search engines should keep, whatever its query. */
+export const canonical = (path: string) => ({
+  rel: "canonical",
+  href: SITE_URL + path,
+});
+
 /**
- * A page's own title and description, over the root's. With its `path`, also
- * the address that search engines should keep.
+ * A page's own title and description, over the root's. `path` is for
+ * its canonical link.
  */
-export const pageHead = (name: string, description: string, path?: string) => {
+export const pageHead = (name: string, description: string, path: string) => {
   const title = `${name} · ChuvaSP`;
   return {
     meta: [
@@ -13,6 +19,6 @@ export const pageHead = (name: string, description: string, path?: string) => {
       { property: "og:title", content: title },
       { property: "og:description", content: description },
     ],
-    ...(path && { links: [{ rel: "canonical", href: SITE_URL + path }] }),
+    links: [canonical(path)],
   };
 };

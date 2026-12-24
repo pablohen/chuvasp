@@ -32,10 +32,10 @@ export const Route = createFileRoute("/cities/$slug")({
     // It also runs for the cities that aren't found.
     const city = cityBySlug(slug);
     if (!city) return {};
-    // No values here: search results keep old text.
+    // No values: search results keep old text. And many cities have no station.
     return pageHead(
       `Chuva em ${city.name}`,
-      `Medições de chuva e de nível dos rios e avisos oficiais para ${city.name}, no estado de São Paulo.`,
+      `Chuva nas estações de ${city.name} ou nas mais próximas, avisos oficiais e nível dos rios onde há medição.`,
       `/cities/${slug}`,
     );
   },

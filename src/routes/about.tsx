@@ -10,6 +10,7 @@ export const Route = createFileRoute("/about")({
     pageHead(
       "Sobre",
       "De onde vêm os dados do ChuvaSP, o que eles não mostram e o que acontece com a sua localização.",
+      "/about",
     ),
   component: AboutPage,
 });

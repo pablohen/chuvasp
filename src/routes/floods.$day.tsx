@@ -28,6 +28,7 @@ export const Route = createFileRoute("/floods/$day")({
     return pageHead(
       `Alagamentos em ${date}`,
       `Ruas da cidade de São Paulo com alagamentos registrados pelo CGE em ${date}, em mapa e lista.`,
+      `/floods/${day}`,
     );
   },
   component: DayPage,
