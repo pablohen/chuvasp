@@ -38,7 +38,7 @@ import { levelsProblem } from "~/features/levels/text";
 import { WarningList } from "~/features/warnings/components/WarningList";
 import { warningsLine } from "~/features/warnings/text";
 import { shortMoment } from "~/lib/dates";
-import { type City, citySlug } from "~/features/area/cities";
+import { type City, cityNamed, citySlug } from "~/features/area/cities";
 import { RegionSelect } from "~/features/area/components/RegionSelect";
 import { hasFloods, inScope, warningsAt } from "~/features/area/scope";
 import { type Scope, scopePhrase } from "~/features/area/regions";
@@ -340,6 +340,27 @@ function Wettest({
   );
 }
 
+function CityLink({ city, mt }: { city: City; mt?: string }) {
+  return (
+    <Anchor
+      size="sm"
+      display="block"
+      mt={mt}
+      // On hover, a preload would tell the server which city.
+      renderRoot={(p) => (
+        <Link
+          {...p}
+          to="/cities/$slug"
+          params={{ slug: citySlug(city.name) }}
+          preload={false}
+        />
+      )}
+    >
+      Ver a página de {city.name}
+    </Anchor>
+  );
+}
+
 /** Controls and lists, floating over the map (bottom sheet on phones). */
 export function RainPanel({
   data,
@@ -380,6 +401,7 @@ export function RainPanel({
     data?.levels && selected && "trend" in selected
       ? levelsProblem(data.levels.status, nowMs)
       : null;
+  const stationCity = selected && cityNamed(selected.city);
   const warningsRef = useRef<HTMLElement>(null);
   const toWarnings =
     nearOpen && data?.warnings
@@ -420,7 +442,12 @@ export function RainPanel({
     ),
     selected && (
       <Chosen key="station" id={selected.id} reveal={reveal}>
-        <StationDetails station={selected} />
+        <StationDetails station={selected}>
+          {/* Never beside what is near the visitor. */}
+          {stationCity && !nearOpen && stationCity !== city && (
+            <CityLink city={stationCity} />
+          )}
+        </StationDetails>
       </Chosen>
     ),
     // With the layer on, its legend says so.
@@ -502,24 +529,7 @@ export function RainPanel({
                   )}
                 </div>
                 {/* Never beside what is near the visitor. */}
-                {city && !nearOpen && (
-                  <Anchor
-                    size="sm"
-                    display="block"
-                    mt="xs"
-                    // On hover, a preload would tell the server which city.
-                    renderRoot={(p) => (
-                      <Link
-                        {...p}
-                        to="/cities/$slug"
-                        params={{ slug: citySlug(city.name) }}
-                        preload={false}
-                      />
-                    )}
-                  >
-                    Ver a página de {city.name}
-                  </Anchor>
-                )}
+                {city && !nearOpen && <CityLink city={city} mt="xs" />}
               </div>
               {nearMe(above.length > 0 && <Stack gap="sm">{above}</Stack>)}
               {data.warnings && (
