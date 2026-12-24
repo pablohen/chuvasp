@@ -45,9 +45,53 @@ describe.skipIf(!process.env.MONGODB_TEST_URI)("loadMonths", () => {
     expect(await load()).toBeUndefined();
   });
 
-  it("is absent when no station here has a total", async () => {
+  it("keeps this month when no station here has a total", async () => {
+    await store(
+      doc("2026-12", 31, [["other", 31]]),
+      doc("2027-01", 14, [["other", 14]]),
+    );
+    expect(await load()).toEqual([
+      {
+        month: "2027-01",
+        until: "2027-01-14",
+        elapsed: 14,
+        length: 31,
+        stations: [],
+      },
+    ]);
+  });
+
+  it("is absent when the page shows no station", async () => {
     await store(doc("2027-01", 14, [["other", 14]]));
-    expect(await load()).toBeUndefined();
+    expect(await load(NOW, [])).toBeUndefined();
+  });
+
+  it("goes over the end of the year", async () => {
+    await store(
+      doc("2026-11", 30, [["campinas", 30]]),
+      doc("2026-12", 30, [["campinas", 30]]),
+    );
+    const eve = await load(new Date("2026-12-31T15:00:00Z"));
+    expect(eve).toMatchObject([
+      { month: "2026-12", until: "2026-12-30", elapsed: 30, length: 31 },
+      { month: "2026-11", elapsed: 30, length: 30 },
+    ]);
+  });
+
+  it("counts the last month as over when its last day wasn't read", async () => {
+    await store(doc("2026-12", 30, [["campinas", 30]]));
+    expect(await load()).toMatchObject([
+      { until: "2026-12-30", elapsed: 31, length: 31 },
+    ]);
+  });
+
+  it("keeps the last month with exactly 90% of its days", async () => {
+    const now = new Date("2026-12-01T15:00:00Z");
+    await store(doc("2026-11", 30, [["campinas", 27]]));
+    expect(await load(now)).toHaveLength(1);
+    await db.collection("rainMonths").deleteMany({});
+    await store(doc("2026-11", 30, [["campinas", 26]]));
+    expect(await load(now)).toBeUndefined();
   });
 
   it("gives this month, then the last one, with these stations only", async () => {

@@ -440,6 +440,58 @@ describe("CityPage", () => {
     });
   });
 
+  describe("long lists", () => {
+    const many = (count: number) =>
+      Array.from({ length: count }, (_, i) =>
+        station({ id: `s${i}`, name: `Posto ${i}.`, h24: 200 - i }),
+      );
+    const rivers = (count: number) =>
+      Array.from({ length: count }, (_, i) =>
+        river({ id: `r${i}`, name: `Rio ${String(i).padStart(2, "0")}.` }),
+      );
+    const show = (count: number) =>
+      page("São Paulo", {
+        stations: many(count),
+        levels: { status: ok, stations: rivers(count) },
+        months: [
+          {
+            month: "2026-12",
+            until: "2026-12-21",
+            elapsed: 21,
+            length: 31,
+            stations: [],
+          },
+        ],
+      });
+
+    it("shows up to 12 whole", () => {
+      expect(show(12)).not.toContain("<details");
+    });
+
+    it("folds what comes after the first 10, closed but in the page", () => {
+      const markup = show(13);
+      const folds = markup.match(/<details.*?<\/details>/gs) ?? [];
+      expect(folds).toHaveLength(3);
+      for (const [i, prefix] of ["Posto ", "Rio ", "Posto "].entries()) {
+        const fold = folds[i]!;
+        expect(fold).toStartWith("<details>");
+        expect(textOf(fold)).toContain("|Mostrar as outras 3 estações|");
+        expect([...(textOf(fold).match(/(Posto|Rio) \d+/g) ?? [])]).toEqual(
+          [10, 11, 12].map((n) => prefix + n),
+        );
+      }
+      expect(textOf(markup).match(/Posto \d+/g)).toHaveLength(26);
+      expect(textOf(markup).match(/Rio \d+/g)).toHaveLength(13);
+    });
+
+    it("gives both tables their headers", () => {
+      const tables = show(13).match(/<table.*?<\/table>/gs) ?? [];
+      expect(tables).toHaveLength(2);
+      for (const table of tables)
+        expect(table.match(/<th[^>]*scope="col"/g)).toHaveLength(4);
+    });
+  });
+
   it("leads to the floods in São Paulo, and only there", () => {
     const capital = page("São Paulo");
     expect(capital).toContain('href="/floods"');

@@ -38,6 +38,7 @@ import {
   WARNINGS_UNKNOWN,
 } from "../text";
 import { CityMonth } from "./CityMonth";
+import { LongList } from "./LongList";
 import classes from "./CityPage.module.css";
 
 const WINDOWS: RainWindow[] = [1, 6, 24];
@@ -104,15 +105,38 @@ function namesOf(stations: Station[]): string[] {
 /** `place` only for other cities' stations. */
 type RainRow = { station: Station; name: string; place?: string };
 
-function RainTable({ rows, nowMs }: { rows: RainRow[]; nowMs: number }) {
+function RainTable({
+  rows,
+  label,
+  nowMs,
+}: {
+  rows: RainRow[];
+  label?: string;
+  nowMs: number;
+}) {
   return (
     // Fixed: long names wrap instead of widening the table past the screen.
-    <Table layout="fixed" maw={720} horizontalSpacing={4} verticalSpacing="xs">
+    <Table
+      layout="fixed"
+      maw={720}
+      horizontalSpacing={4}
+      verticalSpacing="xs"
+      aria-label={label}
+      aria-labelledby={label ? undefined : "rain"}
+    >
       <Table.Thead>
         <Table.Tr>
-          <Table.Th px={0}>Estação</Table.Th>
+          <Table.Th scope="col" px={0}>
+            Estação
+          </Table.Th>
           {WINDOWS.map((w) => (
-            <Table.Th key={w} className={classes.window} pr={0} ta="right">
+            <Table.Th
+              key={w}
+              scope="col"
+              className={classes.window}
+              pr={0}
+              ta="right"
+            >
               {w} h
             </Table.Th>
           ))}
@@ -200,7 +224,13 @@ function Rain({
             </Text>
           )}
           {note && <Problem>{note.text}</Problem>}
-          {rows.length > 0 && <RainTable rows={rows} nowMs={nowMs} />}
+          {rows.length > 0 && (
+            <LongList items={rows}>
+              {(part, label) => (
+                <RainTable rows={part} label={label} nowMs={nowMs} />
+              )}
+            </LongList>
+          )}
           <Text size="xs" c="dimmed">
             Última coleta {momentText(snapshotAt, nowMs)}. Medições automáticas
             de cada estação, sem validação.
@@ -278,19 +308,30 @@ function Rivers({ city, data: { levels }, nowMs }: SectionProps) {
           <Text size="xs" c="dimmed">
             Última hora comparada às 2 anteriores. {NO_RISK_JUDGEMENT}
           </Text>
-          <Stack component="ul" gap="xs" m={0} p={0} aria-labelledby="rivers">
-            {stations.map((s) => (
-              <li key={s.id} style={{ listStyle: "none" }}>
-                <Text size="sm" fw={600}>
-                  {shortName(s.name, s.city)}
-                </Text>
-                <Text size="sm">{trendText(s)}</Text>
-                <Text size="xs" c="dimmed">
-                  Última leitura {momentText(s.lastAt, nowMs)}
-                </Text>
-              </li>
-            ))}
-          </Stack>
+          <LongList items={stations}>
+            {(part, label) => (
+              <Stack
+                component="ul"
+                gap="xs"
+                m={0}
+                p={0}
+                aria-label={label}
+                aria-labelledby={label ? undefined : "rivers"}
+              >
+                {part.map((s) => (
+                  <li key={s.id} style={{ listStyle: "none" }}>
+                    <Text size="sm" fw={600}>
+                      {shortName(s.name, s.city)}
+                    </Text>
+                    <Text size="sm">{trendText(s)}</Text>
+                    <Text size="xs" c="dimmed">
+                      Última leitura {momentText(s.lastAt, nowMs)}
+                    </Text>
+                  </li>
+                ))}
+              </Stack>
+            )}
+          </LongList>
         </>
       )}
     </Section>

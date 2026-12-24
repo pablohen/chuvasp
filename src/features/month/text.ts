@@ -1,5 +1,6 @@
 import { DAY_MS, dayOf } from "../floods/days";
 import type { RainMonth } from "../city/schemas";
+import { mmText } from "../city/text";
 
 type MonthStation = RainMonth["stations"][number];
 type Period = Omit<RainMonth, "stations">;
@@ -23,7 +24,6 @@ const SUSPECT =
 export const USUAL_NOTE =
   "Usual: média estimada de 1991 a 2020, a partir de satélites e pluviômetros. Pode diferir da chuva de cada bairro, sobretudo no litoral e na serra.";
 
-const MM = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 1 });
 const MONTH = new Intl.DateTimeFormat("pt-BR", {
   month: "long",
   timeZone: "UTC",
@@ -55,16 +55,18 @@ export function monthText(
   const name = MONTH.format(Date.parse(`${month.month}-01`));
   const lastDay = Number(month.until.slice(8));
   const until =
-    month.until === dayOf(nowMs - DAY_MS) ? "ontem" : `dia ${lastDay}`;
+    month.until === dayOf(nowMs - DAY_MS)
+      ? "ontem"
+      : `o dia ${lastDay === 1 ? "1º" : lastDay}`;
   const period = `${name.charAt(0).toUpperCase()}${name.slice(1)}${over ? "" : ` até ${until}`}`;
   if (!station) return `${period}: sem dados.`;
 
   const total = over ? month.length : lastDay;
   const verdict = verdictOf(station, month);
   return [
-    `${period}: ${MM.format(station.mm)} mm, com dados de ${station.days} de ${total} ${total === 1 ? "dia" : "dias"}.`,
+    `${period}: ${mmText(station.mm)}, com dados de ${station.days} de ${total} ${total === 1 ? "dia" : "dias"}.`,
     station.usual !== null &&
-      `Usual para o mês${over ? "" : " inteiro"}: ${MM.format(Math.round(station.usual))} mm.`,
+      `Usual para o mês${over ? "" : " inteiro"}: ${mmText(Math.round(station.usual))}.`,
     station.suspect ? SUSPECT : verdict && VERDICTS[verdict],
   ]
     .filter(Boolean)

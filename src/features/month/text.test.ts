@@ -67,20 +67,34 @@ describe("monthText", () => {
     // Just after midnight: the 14th is over, but not read yet.
     const month = { ...current, until: "2027-01-13" };
     expect(monthText(station({ days: 12 }), month, NOON)).toStartWith(
-      "Janeiro até dia 13: 96 mm, com dados de 12 de 13 dias.",
+      "Janeiro até o dia 13: 96 mm, com dados de 12 de 13 dias.",
     );
   });
 
   it("stops saying yesterday in a page left open overnight", () => {
     const text = monthText(station(), current, NOON + 24 * 3600_000);
-    expect(text).toStartWith("Janeiro até dia 14: ");
+    expect(text).toStartWith("Janeiro até o dia 14: ");
+  });
+
+  it("names the first day as it is said", () => {
+    const month = { ...current, until: "2027-01-01" };
+    expect(monthText(station({ days: 1 }), month, NOON)).toStartWith(
+      "Janeiro até o dia 1º: 96 mm, com dados de 1 de 1 dia.",
+    );
+  });
+
+  it("counts a past month's days to its end, even if the last wasn't read", () => {
+    const month = { ...last, until: "2026-12-30" };
+    expect(monthText(station({ mm: 251, days: 30 }), month, NOON)).toBe(
+      "Dezembro: 251 mm, com dados de 30 de 31 dias. Usual para o mês: 200 mm. Acima do usual.",
+    );
   });
 
   it("counts days in Brasília", () => {
     // 23:30 on the 14th there.
     const late = Date.parse("2027-01-15T02:30:00Z");
     expect(monthText(station(), current, late)).toStartWith(
-      "Janeiro até dia 14: ",
+      "Janeiro até o dia 14: ",
     );
   });
 
