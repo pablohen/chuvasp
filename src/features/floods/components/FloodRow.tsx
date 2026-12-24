@@ -17,12 +17,15 @@ export function FloodRow({
   selected,
   onSelect,
   distance,
+  rain,
 }: {
   flood: Flood;
   nowMs: number;
   selected: boolean;
   onSelect: (id: string | undefined) => void;
   distance?: string;
+  /** The rain measured near it, on a day's page. */
+  rain?: string;
 }) {
   const { precision } = f.place;
   const where = whereText(f);
@@ -53,6 +56,7 @@ export function FloodRow({
           · {startText(f, nowMs)}
         </Text>
         {where && <Text size="xs">{where}</Text>}
+        {rain && <Text size="xs">{rain}</Text>}
         <Text size="xs" c="dimmed">
           {f.district} · {f.zone}
         </Text>

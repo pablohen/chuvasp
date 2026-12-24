@@ -8,10 +8,13 @@ import {
   spyOn,
 } from "bun:test";
 import { closeDb } from "~/lib/db.server";
+import type { FloodDayDoc, FloodDoc } from "./features/floods/collect.server";
 import { DAY_MS, dayOf } from "./features/floods/days";
+import { PLACE_VERSION } from "./features/floods/place";
 import level1 from "./features/levels/fixtures/levels-1h.json";
 import level3 from "./features/levels/fixtures/levels-3h.json";
 import level24 from "./features/levels/fixtures/levels-24h.json";
+import type { StationDoc } from "./features/rain/collect.server";
 import rain1 from "./features/rain/fixtures/sibh-1h.json";
 import rain6 from "./features/rain/fixtures/sibh-6h.json";
 import rain24 from "./features/rain/fixtures/sibh-24h.json";
@@ -120,6 +123,7 @@ describe("API errors", () => {
         warnings: { inmet: { ok: false }, cemaden: { ok: false } },
         floods: { ok: false, floods: 0, filled: 0 },
         rainDays: { ok: false, day: dayOf(Date.now() - DAY_MS) },
+        floodRain: { ok: true, day: null },
       });
     });
 
@@ -153,6 +157,7 @@ describe("API errors", () => {
         warnings: { inmet: { ok: true }, cemaden: { ok: true } },
         floods: { ok: true, floods: 0, filled: 6 },
         rainDays: { ok: true, day: null },
+        floodRain: { ok: true, day: null },
       });
       expect(res.status).toBe(200);
     });
@@ -167,6 +172,57 @@ describe("API errors", () => {
       const res = await collect();
       expect(await res.json()).toMatchObject({
         rainDays: { ok: false, day: dayOf(Date.now() - DAY_MS) },
+      });
+      expect(res.status).toBe(200);
+    });
+
+    it("answers 200 when only the rain near past floods fails", async () => {
+      await storeRainDays();
+      const { getDb } = await import("~/lib/db.server");
+      const db = await getDb();
+      const day = dayOf(Date.now() - 10 * DAY_MS);
+      const readAt = new Date(Date.now() - DAY_MS);
+      await db.collection<FloodDayDoc>("floodDays").insertOne({
+        _id: day,
+        readAt,
+        count: 1,
+        placeVersion: PLACE_VERSION,
+        failedAt: null,
+      });
+      await db.collection<FloodDoc>("floods").insertOne({
+        _id: `${day}|R A`,
+        day,
+        zone: "Zona Norte",
+        district: "Casa Verde",
+        street: "R A",
+        direction: null,
+        reference: null,
+        startsAt: new Date(`${day}T15:00:00Z`),
+        endsAt: null,
+        open: false,
+        passable: false,
+        place: { precision: "intersection", at: [-46.6, -23.5] },
+        lastSeenAt: readAt,
+      });
+      await db.collection<StationDoc>("stations").insertOne({
+        _id: "near",
+        name: "Estação",
+        owner: "SAISP",
+        city: "São Paulo",
+        lat: -23.5,
+        lon: -46.6,
+        gap: 10,
+        lastAt: readAt,
+      });
+      serve((url) =>
+        url.includes("station_prefix_ids")
+          ? new Response("", { status: 500 })
+          : working(url),
+      );
+      const res = await collect();
+      expect(await res.json()).toMatchObject({
+        rainDays: { ok: true },
+        floodRain: { ok: false, day },
       });
       expect(res.status).toBe(200);
     });

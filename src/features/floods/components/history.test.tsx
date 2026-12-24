@@ -21,6 +21,8 @@ const NONE = "Nenhum alagamento";
 const UNREAD = "Este dia ainda não foi lido.";
 const COVERAGE = "Só a cidade de São Paulo, e só o que foi informado ao CGE.";
 const NOT_LISTED = "Uma rua que não aparece aqui também pode alagar.";
+const RAIN_NOTE = "Chuva medida na estação mais próxima, não na rua.";
+const NO_RAIN_YET = "A chuva deste dia ainda não foi consultada.";
 const RETRY = "Tentar de novo";
 
 // Links need a router, and a router outside the browser needs a history.
@@ -184,6 +186,51 @@ describe("FloodDay", () => {
     expect(
       dayPage("2026-12-16", { readAt: READ, items: [flood("A")] }),
     ).toContain("Carregando mapa");
+  });
+
+  it("shows the rain measured near each flood that has it", () => {
+    const rain = {
+      A: {
+        station: "Córrego Itaquera",
+        km: 0.6234,
+        from: "2026-12-16T11:31:00.000Z",
+        to: "2026-12-16T14:31:00.000Z",
+        mm: 50,
+      },
+    };
+    const place: Flood["place"] = { precision: "street", lines: [] };
+    const items = [flood("A", { place }), flood("B")];
+    const html = dayPage("2026-12-16", { readAt: READ, items, rain });
+    expect(html).toContain(
+      "choveu 50 mm na estação Córrego Itaquera, a 0,6 km ou mais.",
+    );
+    expect(html.split("Entre 8:31")).toHaveLength(2);
+    expect(html.split(RAIN_NOTE)).toHaveLength(2);
+    expect(html.indexOf(RAIN_NOTE)).toBeLessThan(html.indexOf("<section"));
+    expect(html).not.toContain(NO_RAIN_YET);
+  });
+
+  it("says when a settled day's rain wasn't read yet, and only then", () => {
+    const at = (day: string, rain?: FloodDayResponse["rain"]) =>
+      dayPage(day, {
+        readAt: "2026-12-24T02:20:00.000Z",
+        items: [flood("A", { day })],
+        rain,
+      });
+    expect(at("2026-12-21")).toContain(NO_RAIN_YET);
+    expect(at("2026-12-21")).not.toContain(RAIN_NOTE);
+    // Read, but with no gauge to speak for the flood.
+    for (const html of [
+      at("2026-12-21", {}),
+      at("2026-12-22"),
+      at("2026-12-23"),
+    ]) {
+      expect(html).not.toContain(NO_RAIN_YET);
+      expect(html).not.toContain(RAIN_NOTE);
+    }
+    expect(dayPage("2026-12-16", { readAt: READ, items: [] })).not.toContain(
+      NO_RAIN_YET,
+    );
   });
 
   it("says when the day was last read", () => {
