@@ -478,14 +478,16 @@ export function RainPanel({
           ) : (
             <>
               {search}
-              <RegionSelect scope={scope} onScope={onScope} />
-              {/* Always there, or a screen reader may miss the message. */}
-              <div role="status">
-                {cityNote && (
-                  <Text size="sm" fw={600}>
-                    {cityNote}
-                  </Text>
-                )}
+              <div>
+                <RegionSelect scope={scope} onScope={onScope} />
+                {/* Always there, or a screen reader may miss the message. */}
+                <div role="status">
+                  {cityNote && (
+                    <Text size="sm" fw={600} mt="xs">
+                      {cityNote}
+                    </Text>
+                  )}
+                </div>
               </div>
               {nearMe(above.length > 0 && <Stack gap="sm">{above}</Stack>)}
               {data.warnings && (
