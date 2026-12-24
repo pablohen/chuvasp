@@ -10,13 +10,14 @@ import {
 } from "~/features/floods/text";
 import { SearchBox } from "~/features/search/components/SearchBox";
 import { warningPhase } from "~/features/warnings/active";
+import { type Bounds, CITIES, scopeBounds } from "~/features/area/cities";
 import { DEFAULT_SCOPE, type Scope } from "~/features/area/regions";
 import { panelScope } from "~/features/area/scope";
 import type { CityShapes } from "~/features/area/shapes";
 import { AppHeader } from "~/lib/app-header";
 import { type Position, resolveNearMe } from "../near-me";
 import {
-  cityBounds,
+  cityNote,
   type SearchItem,
   searchItems,
   stationPatch,
@@ -82,7 +83,7 @@ export function RainView({ search, onSearchChange }: Props) {
   );
   const items = useMemo(() => searchItems(all, allLevels), [all, allLevels]);
   const [focus, setFocus] = useState<{
-    bounds: [number, number, number, number];
+    bounds: Bounds;
     nonce: number;
     maxZoom?: number;
   } | null>(null);
@@ -118,20 +119,25 @@ export function RainView({ search, onSearchChange }: Props) {
     opened.current = true;
     showFlood(flood);
   });
+  const goTo = (bounds: Bounds) =>
+    setFocus((old) => ({ bounds, nonce: (old?.nonce ?? 0) + 1 }));
+  /** The city picked in the search, until something else is chosen. */
+  const [city, setCity] = useState<string | null>(null);
   const pick = (item: SearchItem) => {
     setReveal(null);
+    setCity(null);
     if (item.kind === "city") {
-      const bounds = cityBounds(item.code);
-      if (bounds) setFocus((old) => ({ bounds, nonce: (old?.nonce ?? 0) + 1 }));
+      const found = CITIES.get(item.code);
+      if (!found) return;
+      setScope(found.region);
+      goTo(found.bounds);
+      setCity(item.code);
       return;
     }
     // Already open, so the URL won't change: go back to it.
     if (selected && item.id === selected.id) {
       const { lon, lat } = selected;
-      setFocus((old) => ({
-        bounds: [lon, lat, lon, lat],
-        nonce: (old?.nonce ?? 0) + 1,
-      }));
+      goTo([lon, lat, lon, lat]);
     }
     onSearchChange({ ...stationPatch(item), flood: undefined });
   };
@@ -149,6 +155,8 @@ export function RainView({ search, onSearchChange }: Props) {
   const setScope = (next: Scope) => {
     // By hand: the region is no longer the visitor's.
     setPosition(null);
+    setCity(null);
+    goTo(scopeBounds(next));
     onSearchChange({ region: next === DEFAULT_SCOPE ? undefined : next });
   };
   const nearby = nearMe?.kind === "ok";
@@ -163,6 +171,7 @@ export function RainView({ search, onSearchChange }: Props) {
   };
   const select = (id: string | undefined, scroll?: { above: boolean }) => {
     setReveal(id && scroll ? { id, ...scroll } : null);
+    if (id) setCity(null);
     onSearchChange({ station: id, ...(id && { flood: undefined }) });
   };
   const nearButton = useRef<HTMLButtonElement>(null);
@@ -214,6 +223,7 @@ export function RainView({ search, onSearchChange }: Props) {
             selected={selected}
             onSelect={(id) => select(id)}
             search={<SearchBox items={items} onPick={pick} />}
+            cityNote={city && cityNote(city, all)}
             showLevels={search.levels ?? false}
             onShowLevels={(on) =>
               onSearchChange({ levels: on ? true : undefined })
@@ -251,13 +261,14 @@ export function RainView({ search, onSearchChange }: Props) {
                 rainNote={data ? rainNote(data, refreshFailed, nowMs) : null}
                 onClose={() => setPosition(null)}
                 result={nearMe}
-                onPosition={(p, shapes) =>
+                onPosition={(p, shapes) => {
+                  setCity(null);
                   setPosition((old) => ({
                     ...p,
                     shapes,
                     nonce: (old?.nonce ?? 0) + 1,
-                  }))
-                }
+                  }));
+                }}
                 valueOf={valueOf}
                 selected={selected?.id}
                 onSelect={(id) => select(id, { above: true })}

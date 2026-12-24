@@ -1,7 +1,6 @@
-import metroCities from "../rain/metro-cities.json";
-import { METRO_CITIES } from "../rain/metro";
+import { CITIES } from "../area/cities";
 import type { LevelStation, RainSearch, Station } from "../rain/schemas";
-import { shortName } from "../rain/view";
+import { nearest, shortName } from "../rain/view";
 
 export type SearchItem =
   | { kind: "city"; code: string; name: string }
@@ -11,7 +10,7 @@ const LIMIT = 8;
 const MIN_LETTERS = 2;
 const BY_NAME = new Intl.Collator("pt-BR", { numeric: true });
 
-const CITIES: SearchItem[] = [...METRO_CITIES].map(([code, name]) => ({
+const CITY_ITEMS: SearchItem[] = [...CITIES.values()].map(({ code, name }) => ({
   kind: "city",
   code,
   name,
@@ -40,7 +39,7 @@ export function searchItems(
       city,
     });
   return [
-    ...CITIES,
+    ...CITY_ITEMS,
     ...stations.map(toItem("rain")),
     ...levels.map(toItem("level")),
   ];
@@ -86,21 +85,18 @@ export function matchItems(
     .map(({ item }) => item);
 }
 
-/** A municipality's box, from IBGE's mesh rounded to 3 decimals. */
-export function cityBounds(
-  code: string,
-): [west: number, south: number, east: number, north: number] | null {
-  if (!METRO_CITIES.has(code)) return null;
-  const points = (metroCities as Record<string, number[][][]>)[code]?.flat();
-  if (!points?.length) return null;
-  const lons = points.map((p) => p[0] as number);
-  const lats = points.map((p) => p[1] as number);
-  return [
-    Math.min(...lons),
-    Math.min(...lats),
-    Math.max(...lons),
-    Math.max(...lats),
-  ];
+/**
+ * What to say when a city without a rain station is chosen, or null: silence
+ * would look like no rain. The distance is from the middle of its box.
+ */
+export function cityNote(code: string, stations: Station[]): string | null {
+  const city = CITIES.get(code);
+  if (!city || stations.some((s) => s.city === city.name)) return null;
+  const [west, south, east, north] = city.bounds;
+  const middle = { lat: (south + north) / 2, lon: (west + east) / 2 };
+  const [closest] = nearest(stations, middle, 1);
+  if (!closest) return null;
+  return `Nenhuma estação de chuva em ${city.name}. A mais próxima fica em ${closest.station.city}, a ${Math.round(closest.km)} km.`;
 }
 
 /** The URL change that opens a found station. */

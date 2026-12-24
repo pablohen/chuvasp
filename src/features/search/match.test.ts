@@ -1,9 +1,7 @@
 import { describe, expect, it } from "bun:test";
-import metroCities from "../rain/metro-cities.json";
-import { METRO_CITIES } from "../rain/metro";
 import type { LevelStation, Station } from "../rain/schemas";
 import {
-  cityBounds,
+  cityNote,
   isSearchable,
   matchItems,
   type SearchItem,
@@ -40,12 +38,12 @@ const find = (
 ) => matchItems(searchItems(stations, levels), query);
 
 describe("searchItems", () => {
-  it("lists the 39 cities, rain stations and level stations", () => {
+  it("lists the 645 cities, rain stations and level stations", () => {
     const items = searchItems(
       [rain("1", "Mooca")],
       [level("2", "Osasco (Rio Tietê)", "Osasco")],
     );
-    expect(items.filter((i) => i.kind === "city")).toHaveLength(39);
+    expect(items.filter((i) => i.kind === "city")).toHaveLength(645);
     expect(items).toContainEqual({
       kind: "city",
       code: "3550308",
@@ -138,6 +136,11 @@ describe("matchItems", () => {
     expect(first).toEqual({ kind: "city", code: "3550308", name: "São Paulo" });
   });
 
+  it("finds cities anywhere in the state", () => {
+    expect(names(find("piracicaba", []))).toEqual(["Piracicaba"]);
+    expect(names(find("ribeirao pr", []))[0]).toBe("Ribeirão Preto");
+  });
+
   it("stops at 8 results, or at the limit given", () => {
     const items = searchItems(
       Array.from({ length: 20 }, (_, i) => rain(`${i}`, `Mooca ${i}`)),
@@ -148,33 +151,27 @@ describe("matchItems", () => {
   });
 });
 
-describe("cityBounds", () => {
-  it("has the 39 cities, inside the metro box", () => {
-    expect(Object.keys(metroCities).sort()).toEqual(
-      [...METRO_CITIES.keys()].sort(),
+describe("cityNote", () => {
+  const at = (id: string, city: string, lat: number, lon: number) => ({
+    ...rain(id, id, city),
+    lat,
+    lon,
+  });
+  const stations = [
+    at("far", "Campinas", -22.9, -47.06),
+    at("near", "Barretos", -20.55, -48.57),
+  ];
+
+  it("says that a city has no station, and which is nearest", () => {
+    expect(cityNote("3517901", stations)).toBe(
+      "Nenhuma estação de chuva em Guaraci. A mais próxima fica em Barretos, a 48 km.",
     );
-    for (const code of METRO_CITIES.keys()) {
-      const [west, south, east, north] = cityBounds(code)!;
-      expect(west).toBeGreaterThan(-47.25);
-      expect(south).toBeGreaterThan(-24.1);
-      expect(east).toBeLessThan(-45.65);
-      expect(north).toBeLessThan(-23.15);
-      expect(west).toBeLessThan(east);
-      expect(south).toBeLessThan(north);
-    }
   });
 
-  it("surrounds the city's centre", () => {
-    const [west, south, east, north] = cityBounds("3534401")!; // Osasco
-    expect(west).toBeLessThan(-46.79);
-    expect(east).toBeGreaterThan(-46.79);
-    expect(south).toBeLessThan(-23.53);
-    expect(north).toBeGreaterThan(-23.53);
-  });
-
-  it("gives null for an unknown code", () => {
-    expect(cityBounds("3304557")).toBeNull();
-    expect(cityBounds("toString")).toBeNull();
+  it("says nothing of a city with one, or before the stations load", () => {
+    expect(cityNote("3509502", stations)).toBeNull();
+    expect(cityNote("3517901", [])).toBeNull();
+    expect(cityNote("3304557", stations)).toBeNull();
   });
 });
 

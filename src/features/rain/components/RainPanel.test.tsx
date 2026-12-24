@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import { MantineProvider } from "@mantine/core";
 import type { ComponentProps } from "react";
-import type { Flood, Warning } from "../schemas";
+import type { Flood, Station, Warning } from "../schemas";
 import { renderToStaticMarkup } from "react-dom/server";
 import { RainPanel } from "./RainPanel";
 
@@ -16,6 +16,7 @@ type Areas = Pick<
   | "error"
   | "scope"
   | "visitorCities"
+  | "cityNote"
 >;
 const render = (props: Partial<Areas> = {}) =>
   renderToStaticMarkup(
@@ -47,6 +48,7 @@ const render = (props: Partial<Areas> = {}) =>
         )}
         nearOpen={false}
         visitorCities={[]}
+        cityNote={null}
         chosenFlood={undefined}
         search={<i>BUSCA</i>}
         showLevels={false}
@@ -89,6 +91,80 @@ const withWarnings = (items: Warning[], inmet = ok) => ({
   stations: [],
   sources: [],
   warnings: { inmet, cemaden: ok, items },
+});
+
+describe("RainPanel in a region", () => {
+  const station = (id: string, city: string, h1: number | null): Station => ({
+    id,
+    name: `Posto ${id}`,
+    owner: "SAISP",
+    city,
+    lat: -23,
+    lon: -47,
+    gap: 10,
+    lastAt: at,
+    h1,
+    h6: h1,
+    h24: h1,
+  });
+  const data = {
+    generatedAt: at,
+    snapshotAt: at,
+    stations: [
+      station("A", "Campinas", 3),
+      station("B", "Piracicaba", 0),
+      station("C", "Campinas", null),
+      station("D", "Osasco", 9),
+    ],
+    sources: [],
+    floods: { status: { lastSuccessAt: at, failing: false }, items: [] },
+  };
+  const NO_DATA = "Alagamentos: só há dados da cidade de São Paulo.";
+
+  it("lists and counts only its stations", () => {
+    const html = render({ data, scope: "campinas" });
+    expect(html).toContain("Posto A");
+    expect(html).not.toContain("Posto D");
+    expect(html).toContain(
+      "2 estações com dados e 1 sem dados nesta janela, na região de Campinas.",
+    );
+    expect(render({ data, scope: "state" })).toContain(
+      "3 estações com dados e 1 sem dados nesta janela, no estado de São Paulo.",
+    );
+    expect(render({ data })).toContain(
+      "1 estação com dados e 0 sem dados nesta janela, na Grande São Paulo.",
+    );
+  });
+
+  it("replaces the flood list outside the capital's region", () => {
+    const html = render({ data, scope: "campinas" });
+    expect(html).toContain(NO_DATA);
+    expect(html).not.toContain("Nenhum alagamento");
+    for (const scope of ["grande-sao-paulo", "state"] as const) {
+      expect(render({ data, scope })).not.toContain(NO_DATA);
+      expect(render({ data, scope })).toContain("Nenhum alagamento");
+    }
+  });
+
+  it("never says that it didn't rain where there is no station", () => {
+    const html = render({ data, scope: "marilia" });
+    expect(html).toContain("Nenhuma estação nesta região.");
+    expect(html).not.toContain("registrou chuva");
+    expect(html).not.toContain("0 estações");
+  });
+
+  it("offers the regions right after the search, and the city's note", () => {
+    const note = "Nenhuma estação de chuva em Guaraci.";
+    const html = render({ data, scope: "campinas", cityNote: note });
+    expect(html).toContain("Chuva em São Paulo");
+    expect(html).toContain("Todo o estado");
+    expect(html).toMatch(/<option[^>]*value="campinas"[^>]*selected/);
+    const order = ["BUSCA", "Região", note, "PERTO"].map((t) =>
+      html.indexOf(t),
+    );
+    expect(order).toEqual(order.toSorted((a, b) => a - b));
+    expect(order).not.toContain(-1);
+  });
 });
 
 describe("RainPanel", () => {

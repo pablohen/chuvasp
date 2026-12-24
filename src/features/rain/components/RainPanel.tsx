@@ -23,15 +23,21 @@ import { type ReactNode, useEffect, useRef } from "react";
 import { AREA_COLOR, AREA_OPACITY, WHOLE_CITY } from "~/features/floods/areas";
 import { FloodList } from "~/features/floods/components/FloodList";
 import { FloodRow } from "~/features/floods/components/FloodRow";
-import { AREAS_FAILED, AREAS_LIMIT, AREAS_NOTE } from "~/features/floods/text";
+import {
+  AREAS_FAILED,
+  AREAS_LIMIT,
+  AREAS_NOTE,
+  NO_FLOOD_DATA,
+} from "~/features/floods/text";
 import { StationDetails } from "~/features/history/components/StationDetails";
 import { LevelLegend } from "~/features/levels/components/LevelLegend";
 import { levelsProblem } from "~/features/levels/text";
 import { WarningList } from "~/features/warnings/components/WarningList";
 import { warningsLine } from "~/features/warnings/text";
 import { shortMoment } from "~/lib/dates";
-import { hasFloods, warningsAt } from "~/features/area/scope";
-import type { Scope } from "~/features/area/regions";
+import { RegionSelect } from "~/features/area/components/RegionSelect";
+import { hasFloods, inScope, warningsAt } from "~/features/area/scope";
+import { type Scope, scopePhrase } from "~/features/area/regions";
 import { legend, type Scheme } from "../bands";
 import type { Flood, LevelStation, NowResponse, Station } from "../schemas";
 import {
@@ -139,6 +145,8 @@ type Props = {
   /** The chosen flood, shown above them. */
   chosenFlood: Flood | undefined;
   search: ReactNode;
+  /** From `cityNote`, after a city was picked in the search. */
+  cityNote: string | null;
   showLevels: boolean;
   onShowLevels: (on: boolean) => void;
   showAreas: boolean;
@@ -273,12 +281,16 @@ function Wettest({
   valueOf,
   selected,
   onSelect,
-}: Pick<Props, "window" | "valueOf" | "selected" | "onSelect"> & {
+  scope,
+}: Pick<Props, "window" | "valueOf" | "selected" | "onSelect" | "scope"> & {
   data: NowResponse;
 }) {
-  const visible = visibleStations(data.stations, w);
+  const visible = visibleStations(data.stations, w).filter((s) =>
+    inScope(s.city, scope),
+  );
   const silent = visible.filter((s) => rainOf(s, w) === null).length;
   const top = wettest(visible, w, TOP);
+  const reporting = visible.length - silent;
   return (
     <>
       <Stack gap={4}>
@@ -294,17 +306,22 @@ function Wettest({
           />
         ) : (
           <Text size="sm" c="dimmed">
-            {silent === visible.length
-              ? "Nenhuma estação enviou dados nesta janela."
-              : "Nenhuma estação com dados registrou chuva nesta janela."}
+            {visible.length === 0
+              ? "Nenhuma estação nesta região."
+              : silent === visible.length
+                ? "Nenhuma estação enviou dados nesta janela."
+                : "Nenhuma estação com dados registrou chuva nesta janela."}
           </Text>
         )}
       </Stack>
 
-      <Text size="xs" c="dimmed">
-        {COUNT.format(visible.length - silent)} estações com dados e{" "}
-        {COUNT.format(silent)} sem dados nesta janela.
-      </Text>
+      {visible.length > 0 && (
+        <Text size="xs" c="dimmed">
+          {COUNT.format(reporting)} {reporting === 1 ? "estação" : "estações"}{" "}
+          com dados e {COUNT.format(silent)} sem dados nesta janela,{" "}
+          {/* "na região…", "no estado…" */}n{scopePhrase(scope)}.
+        </Text>
+      )}
     </>
   );
 }
@@ -320,6 +337,7 @@ export function RainPanel({
   window: w,
   onWindowChange,
   search,
+  cityNote,
   nearMe,
   nearOpen,
   visitorCities,
@@ -434,7 +452,7 @@ export function RainPanel({
       >
         <Stack gap="sm" p="md">
           <Title order={1} size="h5">
-            Chuva na Grande São Paulo
+            Chuva em São Paulo
           </Title>
 
           {error ? (
@@ -455,6 +473,15 @@ export function RainPanel({
           ) : (
             <>
               {search}
+              <RegionSelect scope={scope} onScope={onScope} />
+              {/* Always there, or a screen reader may miss the message. */}
+              <div role="status">
+                {cityNote && (
+                  <Text size="sm" fw={600}>
+                    {cityNote}
+                  </Text>
+                )}
+              </div>
               {nearMe(above.length > 0 && <Stack gap="sm">{above}</Stack>)}
               {data.warnings && (
                 <section
@@ -472,7 +499,12 @@ export function RainPanel({
                   />
                 </section>
               )}
-              {data.floods && (
+              {data.floods && !hasFloods(scope) && (
+                <Text size="sm" c="dimmed">
+                  {NO_FLOOD_DATA}
+                </Text>
+              )}
+              {data.floods && hasFloods(scope) && (
                 <FloodList
                   floods={data.floods}
                   nowMs={nowMs}
@@ -522,6 +554,7 @@ export function RainPanel({
               valueOf={valueOf}
               selected={selected}
               onSelect={onSelect}
+              scope={scope}
             />
           )}
 
