@@ -24,7 +24,7 @@ flowchart LR
 
 `POST /api/collect` runs four collectors at the same time: rain, levels, warnings and floods. Each one records its own result, so one failing source doesn't stop the others. The response is 200 when every source worked, 502 when any failed and 503 when the database did.
 
-- **Rain and levels** read three time windows from SIBH each. If any window fails, nothing from that collector is stored and the previous data stays.
+- **Rain and levels** read three time windows from SIBH each, and rain reads three more for INMET's stations, whose readings SIBH stamps [3 hours early](data-sources.md#sibh). If any window fails, nothing from that collector is stored and the previous data stays.
 - **Warnings** read INMET and Cemaden separately.
 - **Floods** make one request at a time to CGE: today, then yesterday until noon and for as long as one of its floods is open, then up to 6 past days missing from the history. Cut-offs stop new requests early enough to finish within the function's 60 seconds.
 

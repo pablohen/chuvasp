@@ -45,6 +45,23 @@ describe.skipIf(!process.env.MONGODB_TEST_URI)("loadHistory", () => {
     expect(String(fetcher.mock.calls[0]?.[0])).toContain("33706");
   });
 
+  it("moves INMET's hours, stamped 3 hours early, to their real time", async () => {
+    await db
+      .collection<{ _id: string; early: boolean }>("stations")
+      .insertOne({ _id: "174", early: true });
+    const fetcher = answering({
+      measurements: [{ date: "2026/12/23 17", value: 4.2 }],
+    });
+    const got = await loadHistory(db, "174", NOW, as(fetcher));
+    expect(got?.points).toHaveLength(24);
+    expect(got?.points.at(-1)).toEqual({
+      at: "2026-12-23T20:00:00.000Z",
+      value: 4.2,
+    });
+    const url = new URL(String(fetcher.mock.calls[0]?.[0]));
+    expect(url.searchParams.get("end_date")).toBe("2026-12-23T17:47:12.000Z");
+  });
+
   it("reads a level station", async () => {
     const got = await loadHistory(db, "26", NOW, as(answering(level)));
     expect(got?.kind).toBe("level");

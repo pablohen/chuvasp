@@ -5,7 +5,7 @@ import sibh24 from "./fixtures/sibh-24h.json";
 import state1 from "./fixtures/state-1h.json";
 import state6 from "./fixtures/state-6h.json";
 import state24 from "./fixtures/state-24h.json";
-import { parseRain, rainUrl } from "./sibh";
+import { correctInmet, parseRain, rainUrl } from "./sibh";
 
 const real = { 1: sibh1, 6: sibh6, 24: sibh24 };
 
@@ -174,5 +174,57 @@ describe("parseRain", () => {
         }),
       ),
     ).toThrow("malformed");
+  });
+});
+
+describe("correctInmet", () => {
+  const NOW = new Date("2026-12-24T16:20:00Z");
+  const inmet = { station_prefix_id: "2", station_owner: "INMET" };
+  const usual = (max_date: string) =>
+    parseRain(
+      raw({
+        h1: [{ value: 5 }],
+        h6: [{ value: 5 }, { ...inmet, value: 1, max_date }],
+        h24: [{ value: 5 }, { ...inmet, value: 2, max_date }],
+      }),
+    );
+  /** The windows that end 3 hours ago by SIBH's stamps. */
+  const late = (max_date: string) =>
+    parseRain(
+      raw({
+        h1: [{ value: 99 }, { ...inmet, value: 7, max_date }],
+        h6: [{ value: 99 }, { ...inmet, value: 8, max_date }],
+        h24: [{ value: 99 }, { ...inmet, value: 9, max_date }],
+      }),
+    );
+  const fixed = (max_date: string) =>
+    correctInmet(usual(max_date), late(max_date), NOW);
+  const byId = (max_date: string, id: string) =>
+    fixed(max_date).find((s) => s.id === id);
+
+  it("gives INMET's stations their real time and totals", () => {
+    expect(byId("2026-12-24T13:00:00.000Z", "2")).toMatchObject({
+      h1: 7,
+      h6: 8,
+      h24: 9,
+      lastAt: new Date("2026-12-24T16:00:00Z"),
+      early: true,
+    });
+  });
+
+  it("leaves the other stations alone", () => {
+    const at = "2026-12-24T13:00:00.000Z";
+    expect(fixed(at)).toHaveLength(2);
+    expect(byId(at, "1")).toEqual(usual(at)[0]);
+  });
+
+  it("stops once SIBH stamps INMET's readings correctly", () => {
+    const at = "2026-12-24T16:00:00.000Z";
+    expect(fixed(at)).toEqual(usual(at));
+  });
+
+  it("isn't misled by a reading stamped exactly 3 hours ago", () => {
+    const at = "2026-12-24T13:20:01.000Z";
+    expect(byId(at, "2")).toMatchObject({ early: true });
   });
 });

@@ -45,7 +45,7 @@ export async function buildNow(
     snapshotAt: snapshot?.at.toISOString() ?? null,
     stations: stations
       .filter(isShown)
-      .map(({ _id, lastAt, brokenAt: _brokenAt, ...station }) => {
+      .map(({ _id, lastAt, brokenAt: _b, early: _e, ...station }) => {
         const r = readings.get(_id);
         return {
           id: _id,

@@ -16,7 +16,15 @@ const handler = (route: unknown, method: "GET" | "POST") =>
     .options.server.handlers[method] as Handler;
 
 const LEVELS: Record<string, unknown> = { 1: level1, 3: level3, 24: level24 };
-const RAIN: Record<string, unknown> = { 1: rain1, 6: rain6, 24: rain24 };
+const RAIN: Record<string, unknown> = {
+  1: rain1,
+  6: rain6,
+  24: rain24,
+  // INMET's windows, 3 hours longer.
+  4: rain1,
+  9: rain6,
+  27: rain24,
+};
 const dryPage = await Bun.file(
   new URL("./features/floods/fixtures/dry.html", import.meta.url),
 ).text();
