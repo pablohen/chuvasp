@@ -92,13 +92,12 @@ export function resolveNearMe(
     const km = floodKm(flood, position);
     return km === null ? [] : [{ flood, km }];
   });
-  const isUnknown = ({ flood }: { flood: Flood }) =>
-    floodPhase(flood, nowMs) === "unknown";
-  measured.sort(
-    (a, b) => Number(isUnknown(a)) - Number(isUnknown(b)) || a.km - b.km,
-  );
+  // By distance alone: one with no known end may be on the visitor's street.
+  measured.sort((a, b) => a.km - b.km);
   const cut = measured.slice(LIMIT);
-  const unknown = cut.filter(isUnknown).length;
+  const unknown = cut.filter(
+    ({ flood }) => floodPhase(flood, nowMs) === "unknown",
+  ).length;
   return {
     kind: "ok",
     at: position,

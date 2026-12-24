@@ -113,7 +113,6 @@ export function NearMe({
   const floods = near?.floods ?? [];
   const closestFlood = floods[0];
   const more = near && moreText(near.more);
-  // Active ones come first, so another flood may be closer.
   const closestKind =
     closestFlood && floodPhase(closestFlood.flood, nowMs) === "active"
       ? "ativo"
@@ -191,7 +190,7 @@ export function NearMe({
             {KM.format(closest.km)} km.
             {note && ` ${note.spoken}`}
             {closestFlood &&
-              ` Alagamento ${closestKind} mais próximo: ${closestFlood.flood.street}, ${floodDistance(closestFlood)}.`}
+              ` Alagamento mais próximo: ${closestFlood.flood.street}, ${floodDistance(closestFlood)}, ${closestKind}.`}
             {floodTexts && more && ` ${more}`}
             {floodTexts &&
               near &&

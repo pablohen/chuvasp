@@ -141,7 +141,7 @@ describe("NearMe", () => {
       texts,
     );
     for (const text of [
-      "E mais 10 ativos, mais distantes, e 2 sem horário de fim.",
+      "E mais 10 ativos e 2 sem horário de fim, mais distantes.",
       "2 alagamentos sem local no mapa",
     ])
       expect(html.split(text)).toHaveLength(3);
@@ -155,10 +155,10 @@ describe("NearMe", () => {
     const spoken = (f: Flood) =>
       render({ floods: [{ flood: f, km: 1 }] }, texts);
     expect(spoken(flood)).toContain(
-      "Alagamento ativo mais próximo: R TESTE, a 1,0 km.",
+      "Alagamento mais próximo: R TESTE, a 1,0 km, ativo.",
     );
     expect(spoken({ ...flood, open: false })).toContain(
-      "Alagamento sem horário de fim mais próximo: R TESTE, a 1,0 km.",
+      "Alagamento mais próximo: R TESTE, a 1,0 km, sem horário de fim.",
     );
   });
 

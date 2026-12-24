@@ -2,6 +2,7 @@ import type { Flood, SourceStatus } from "~/features/rain/schemas";
 import { formatAgo, isStale } from "~/features/rain/view";
 import { shortMoment } from "~/lib/dates";
 import { floodPhase } from "./active";
+import { dayOf } from "./days";
 import type { FloodIcon } from "./icons";
 
 /** Always beside the list: a street missing from it may still be flooded. */
@@ -21,17 +22,12 @@ export const ICON_LABELS: Record<FloodIcon, string> = {
 export const UNPLACED = "Sem local no mapa";
 
 const BRT = { timeZone: "America/Sao_Paulo" } as const;
-/** Swedish dates are ISO ones: "2026-12-16". */
-const DAY = new Intl.DateTimeFormat("sv-SE", { ...BRT, dateStyle: "short" });
 const CLOCK = new Intl.DateTimeFormat("pt-BR", { ...BRT, timeStyle: "short" });
-
-/** The day in Brasília, as in `Flood["day"]`. */
-export const dayOf = (at: string | number) => DAY.format(new Date(at));
 
 /** "às 17:16", or "em 15 de dez., 17:16" on another day. */
 function moment(iso: string, nowMs: number): string {
   const at = new Date(iso);
-  return dayOf(iso) === dayOf(nowMs)
+  return dayOf(at) === dayOf(nowMs)
     ? `às ${CLOCK.format(at)}`
     : `em ${shortMoment(at)}`;
 }
@@ -87,12 +83,12 @@ export function moreText({
   unknown: number;
 }): string | null {
   const parts = [
-    active &&
-      `${active} ${active === 1 ? "ativo, mais distante" : "ativos, mais distantes"}`,
-    // Active ones come first, so these may be closer than some listed.
+    active && `${active} ${active === 1 ? "ativo" : "ativos"}`,
     unknown && `${unknown} sem horário de fim`,
   ].filter(Boolean);
-  return parts.length > 0 ? `E mais ${parts.join(", e ")}.` : null;
+  return parts.length > 0
+    ? `E mais ${parts.join(" e ")}, mais ${active + unknown === 1 ? "distante" : "distantes"}.`
+    : null;
 }
 
 /** For the folded part of the nearest ones. */
@@ -145,7 +141,7 @@ export function noFloodsText(
 ): string | null {
   if (!status.lastSuccessAt || floodsProblem(status, nowMs)) return null;
   if (floods.some((f) => floodPhase(f, nowMs) === "active")) return null;
-  if (dayOf(status.lastSuccessAt) !== dayOf(nowMs))
+  if (dayOf(Date.parse(status.lastSuccessAt)) !== dayOf(nowMs))
     return "O CGE ainda não foi consultado hoje.";
   const unknown = floods.filter((f) => floodPhase(f, nowMs) === "unknown");
   if (unknown.some((f) => f.day < dayOf(nowMs)))

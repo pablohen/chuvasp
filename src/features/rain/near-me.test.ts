@@ -94,7 +94,7 @@ describe("floods near me", () => {
     expect(result.more).toEqual({ active: 1, unknown: 0 });
   });
 
-  it("puts active floods first, and counts what it leaves out", () => {
+  it("puts the closest flood first, active or not, and counts what it leaves out", () => {
     const open = { startsAt: "2026-12-21T20:00:00.000Z", day: "2026-12-21" };
     const soon = "2026-12-22T21:30:00.000Z";
     const result = near([
@@ -103,13 +103,13 @@ describe("floods near me", () => {
       flood("ends soon", point(0.05), { endsAt: soon }),
     ]);
     expect(result.floods.map((f) => f.flood.id)).toEqual([
+      "old 1",
+      "old 2",
+      "old 3",
       "ends soon",
       "new 1",
-      "new 2",
-      "new 3",
-      "old 1",
     ]);
-    expect(result.more).toEqual({ active: 0, unknown: 2 });
+    expect(result.more).toEqual({ active: 2, unknown: 0 });
   });
 });
 
