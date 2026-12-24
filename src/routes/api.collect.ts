@@ -16,6 +16,8 @@ export const Route = createFileRoute("/api/collect")({
           await import("~/features/warnings/collect.server");
         const { collectFloods } =
           await import("~/features/floods/collect.server");
+        const { collectRainDays } =
+          await import("~/features/month/collect.server");
         try {
           const db = await getDb();
           const now = new Date();
@@ -24,11 +26,14 @@ export const Route = createFileRoute("/api/collect")({
             collectLevels(db, now),
             collectWarnings(db, now),
             collectFloods(db, now),
+            collectRainDays(db, now),
           ] as const;
           // Each records its own source's failure and only throws when the
           // database fails; even then, let the others finish.
           await Promise.allSettled(runs);
-          const [rain, levels, warnings, floods] = await Promise.all(runs);
+          const [rain, levels, warnings, floods, rainDays] =
+            await Promise.all(runs);
+          // A past day's rain is read again next run, so it isn't in `ok`.
           const ok =
             rain.ok &&
             levels.ok &&
@@ -36,7 +41,7 @@ export const Route = createFileRoute("/api/collect")({
             warnings.cemaden.ok &&
             floods.ok;
           return Response.json(
-            { rain, levels, warnings, floods },
+            { rain, levels, warnings, floods, rainDays },
             { status: ok ? 200 : 502 },
           );
         } catch (err) {
