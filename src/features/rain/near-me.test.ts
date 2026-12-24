@@ -1,7 +1,9 @@
 import { describe, expect, it } from "bun:test";
+import { loadCityShapes } from "../area/shapes";
 import { resolveNearMe } from "./near-me";
 import type { Flood, Station } from "./schemas";
 
+const shapes = await loadCityShapes();
 const NOW = Date.parse("2026-12-22T21:00:00Z");
 const SE = { lat: -23.5503, lon: -46.6339 };
 /** Stations going north from Sé, about 1.1 km apart, listed farthest first. */
@@ -41,7 +43,7 @@ const point = (north: number): Flood["place"] => ({
 
 describe("floods near me", () => {
   const near = (floods: Flood[]) => {
-    const result = resolveNearMe(SE, stations, floods, NOW);
+    const result = resolveNearMe(SE, stations, shapes, floods, NOW);
     if (result.kind !== "ok") throw new Error(result.text);
     return result;
   };
@@ -115,7 +117,7 @@ describe("floods near me", () => {
 
 describe("resolveNearMe", () => {
   it("lists the 5 nearest stations, closest first", () => {
-    const result = resolveNearMe(SE, stations);
+    const result = resolveNearMe(SE, stations, shapes);
     if (result.kind !== "ok") throw new Error(result.text);
     expect(result.at).toEqual(SE);
     expect(result.stations.map((n) => n.station.id)).toEqual([
@@ -127,34 +129,53 @@ describe("resolveNearMe", () => {
     ]);
   });
 
-  it("says so when the visitor is far from every station", () => {
-    expect(resolveNearMe({ lat: -22.9, lon: -43.2 }, stations)).toEqual({
+  const RIO = { lat: -22.9, lon: -43.2 };
+
+  it("says so when the visitor is outside the state", () => {
+    expect(resolveNearMe(RIO, stations, shapes)).toEqual({
       kind: "message",
-      text: "Você parece estar fora da Grande São Paulo.",
+      text: "Você parece estar fora do estado de São Paulo.",
     });
   });
 
-  it("knows neighbouring cities from the metro area", () => {
+  it("claims nothing about the place without the borders", () => {
+    const result = resolveNearMe(RIO, stations, null);
+    expect(result).toMatchObject({ kind: "ok", cities: [], scope: "state" });
+  });
+
+  it("knows the visitor's city and region", () => {
     // The nearest station is always 11 km away.
     const at = (lat: number, lon: number) => {
       const here = stations.map((s) => ({ ...s, lat: lat + 0.1, lon }));
-      return resolveNearMe({ lat, lon }, here).kind;
+      const result = resolveNearMe({ lat, lon }, here, shapes);
+      return result.kind === "ok" && [result.cities[0], result.scope];
     };
-    expect(at(-23.96, -46.333)).toBe("message"); // Santos
-    expect(at(-23.186, -46.884)).toBe("message"); // Jundiaí
-    expect(at(-23.529, -47.135)).toBe("message"); // São Roque
-    expect(at(-23.93, -47.07)).toBe("ok"); // Juquitiba
-    expect(at(-23.532, -45.846)).toBe("ok"); // Salesópolis
+    expect(at(-22.906, -47.061)).toEqual(["3509502", "campinas"]);
+    expect(at(-22.315, -49.061)).toEqual(["3506003", "bauru"]);
+    expect(at(-23.96, -46.333)).toEqual(["3548500", "santos"]);
+    expect(at(-23.186, -46.884)).toEqual(["3525904", "campinas"]);
+    expect(at(-23.532, -45.846)).toEqual(["3545001", "grande-sao-paulo"]);
+  });
+
+  it("says when the nearest station is too far to tell", () => {
+    const far = (km: number) => {
+      const lat = SE.lat + km / 111.195;
+      const here = stations.map((s) => ({ ...s, lat }));
+      const result = resolveNearMe(SE, here, shapes);
+      return result.kind === "ok" && result.far;
+    };
+    expect(far(14.9)).toBe(false);
+    expect(far(15.1)).toBe(true);
   });
 
   it("accepts someone beside a station on the border", () => {
-    const border = { lat: -23.9588, lon: -47.1986 };
+    const border = { lat: -22.9, lon: -44.0 };
     const here = stations.map((s) => ({ ...s, ...border }));
-    expect(resolveNearMe(border, here).kind).toBe("ok");
+    expect(resolveNearMe(border, here, shapes).kind).toBe("ok");
   });
 
   it("explains a refused location", () => {
-    expect(resolveNearMe({ errorCode: 1 }, stations)).toEqual({
+    expect(resolveNearMe({ errorCode: 1 }, stations, null)).toEqual({
       kind: "message",
       text: "Localização não autorizada. O mapa continua como estava.",
     });
@@ -162,14 +183,14 @@ describe("resolveNearMe", () => {
 
   it("explains an unavailable location or a timeout", () => {
     for (const errorCode of [2, 3] as const)
-      expect(resolveNearMe({ errorCode }, stations)).toEqual({
+      expect(resolveNearMe({ errorCode }, stations, null)).toEqual({
         kind: "message",
         text: "Não foi possível obter sua localização. Tente de novo.",
       });
   });
 
   it("waits for the readings", () => {
-    expect(resolveNearMe(SE, [])).toEqual({
+    expect(resolveNearMe(SE, [], shapes)).toEqual({
       kind: "message",
       text: "Os dados ainda não carregaram.",
     });

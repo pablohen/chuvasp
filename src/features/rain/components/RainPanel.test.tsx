@@ -8,7 +8,14 @@ import { RainPanel } from "./RainPanel";
 const at = "2026-12-22T21:00:00.000Z";
 type Areas = Pick<
   ComponentProps<typeof RainPanel>,
-  "showAreas" | "areasFailed" | "nearOpen" | "chosenFlood" | "data" | "error"
+  | "showAreas"
+  | "areasFailed"
+  | "nearOpen"
+  | "chosenFlood"
+  | "data"
+  | "error"
+  | "scope"
+  | "visitorCities"
 >;
 const render = (props: Partial<Areas> = {}) =>
   renderToStaticMarkup(
@@ -39,6 +46,7 @@ const render = (props: Partial<Areas> = {}) =>
           </>
         )}
         nearOpen={false}
+        visitorCities={[]}
         chosenFlood={undefined}
         search={<i>BUSCA</i>}
         showLevels={false}
@@ -92,6 +100,20 @@ describe("RainPanel", () => {
     // Right above the section itself, there is nothing to lead to.
     expect(render({ data: withWarnings([warning]) })).not.toContain(
       "aviso oficial em vigor",
+    );
+  });
+
+  it("counts there only the warnings for the visitor's city", () => {
+    const other = { ...warning, id: "inmet:2", cities: ["3506003"] };
+    const data = withWarnings([warning, other]);
+    const props = { nearOpen: true, data, scope: "bauru" as const };
+    expect(render({ ...props, visitorCities: ["3506003"] })).toContain(
+      "1 aviso oficial em vigor",
+    );
+    expect(render(props)).toContain("2 avisos oficiais em vigor");
+    // In Bauru's region, but not for the visitor's city.
+    expect(render({ ...props, visitorCities: ["3514502"] })).not.toContain(
+      "oficial em vigor",
     );
   });
 

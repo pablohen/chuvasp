@@ -11,6 +11,8 @@ import {
 import { SearchBox } from "~/features/search/components/SearchBox";
 import { warningPhase } from "~/features/warnings/active";
 import { DEFAULT_SCOPE, type Scope } from "~/features/area/regions";
+import { panelScope } from "~/features/area/scope";
+import type { CityShapes } from "~/features/area/shapes";
 import { AppHeader } from "~/lib/app-header";
 import { type Position, resolveNearMe } from "../near-me";
 import {
@@ -78,9 +80,6 @@ export function RainView({ search, onSearchChange }: Props) {
     (item) =>
       item.id === search.warning && warningPhase(item, nowMs) !== "ended",
   );
-  const scope = search.region ?? DEFAULT_SCOPE;
-  const setScope = (next: Scope) =>
-    onSearchChange({ region: next === DEFAULT_SCOPE ? undefined : next });
   const items = useMemo(() => searchItems(all, allLevels), [all, allLevels]);
   const [focus, setFocus] = useState<{
     bounds: [number, number, number, number];
@@ -141,10 +140,17 @@ export function RainView({ search, onSearchChange }: Props) {
   const [areasAttempt, setAreasAttempt] = useState(0);
 
   const [position, setPosition] = useState<
-    (Position & { nonce: number }) | null
+    (Position & { nonce: number; shapes: CityShapes | null }) | null
   >(null);
   const nearMe =
-    position && resolveNearMe(position, stations, allFloods, nowMs);
+    position &&
+    resolveNearMe(position, stations, position.shapes, allFloods, nowMs);
+  const scope = panelScope(search.region, nearMe);
+  const setScope = (next: Scope) => {
+    // By hand: the region is no longer the visitor's.
+    setPosition(null);
+    onSearchChange({ region: next === DEFAULT_SCOPE ? undefined : next });
+  };
   const nearby = nearMe?.kind === "ok";
   const visitor = useMemo(
     () => (nearby && position && "lat" in position ? position : null),
@@ -235,6 +241,7 @@ export function RainView({ search, onSearchChange }: Props) {
             }}
             reveal={reveal}
             nearOpen={nearby}
+            visitorCities={nearMe?.kind === "ok" ? nearMe.cities : []}
             chosenFlood={flood}
             nearMe={(above) => (
               <NearMe
@@ -244,8 +251,12 @@ export function RainView({ search, onSearchChange }: Props) {
                 rainNote={data ? rainNote(data, refreshFailed, nowMs) : null}
                 onClose={() => setPosition(null)}
                 result={nearMe}
-                onPosition={(p) =>
-                  setPosition((old) => ({ ...p, nonce: (old?.nonce ?? 0) + 1 }))
+                onPosition={(p, shapes) =>
+                  setPosition((old) => ({
+                    ...p,
+                    shapes,
+                    nonce: (old?.nonce ?? 0) + 1,
+                  }))
                 }
                 valueOf={valueOf}
                 selected={selected?.id}

@@ -1,6 +1,12 @@
 import { describe, expect, it } from "bun:test";
 import type { Warning } from "~/features/rain/schemas";
-import { hasFloods, inScope, warningsIn } from "./scope";
+import {
+  hasFloods,
+  inScope,
+  panelScope,
+  warningsAt,
+  warningsIn,
+} from "./scope";
 
 const warning = (id: string, cities: string[]): Warning => ({
   id,
@@ -42,6 +48,26 @@ describe("warningsIn", () => {
       here: [both, bauru],
       elsewhere: [],
     });
+  });
+});
+
+describe("warningsAt", () => {
+  it("keeps those for the visitor's cities, or all when unknown", () => {
+    const items = [warning("a", [BAURU]), warning("b", [CAMPINAS])];
+    const ids = (cities: string[]) =>
+      warningsAt(items, cities).map((w) => w.id);
+    expect(ids([CAMPINAS, PIRACICABA])).toEqual(["b"]);
+    expect(ids([PIRACICABA])).toEqual([]);
+    expect(ids([])).toEqual(["a", "b"]);
+  });
+});
+
+describe("panelScope", () => {
+  it("follows the visitor while near me is open, then the link again", () => {
+    expect(panelScope(undefined, null)).toBe("grande-sao-paulo");
+    expect(panelScope("santos", null)).toBe("santos");
+    expect(panelScope("santos", { kind: "ok", scope: "bauru" })).toBe("bauru");
+    expect(panelScope("santos", { kind: "message" })).toBe("santos");
   });
 });
 

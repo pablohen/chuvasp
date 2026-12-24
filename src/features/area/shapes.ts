@@ -1,3 +1,4 @@
+import { kmToLine } from "../rain/view";
 import { CITIES } from "./cities";
 
 /** Each city's outer borders by IBGE code, longitude first. */
@@ -34,16 +35,31 @@ function isInside(
   return inside;
 }
 
-/** The city around a point; null outside the state. */
-export function cityAt(
+/**
+ * The cities within `km` of a point, closest first: 0 for the one around it.
+ * None outside the state.
+ */
+export function citiesNear(
   shapes: CityShapes,
   at: { lat: number; lon: number },
-): string | null {
+  km: number,
+): string[] {
+  const margin = km / 100; // In degrees, or a little more.
+  const found: { code: string; km: number }[] = [];
   for (const { code, bounds } of CITIES.values()) {
     const [west, south, east, north] = bounds;
-    if (at.lon < west || at.lon > east || at.lat < south || at.lat > north)
+    if (
+      at.lon < west - margin ||
+      at.lon > east + margin ||
+      at.lat < south - margin ||
+      at.lat > north + margin
+    )
       continue;
-    if (shapes[code]?.some((ring) => isInside(ring, at))) return code;
+    const rings = shapes[code] ?? [];
+    const away = rings.some((ring) => isInside(ring, at))
+      ? 0
+      : Math.min(...rings.map((ring) => kmToLine(at, ring)));
+    if (away <= km) found.push({ code, km: away });
   }
-  return null;
+  return found.sort((a, b) => a.km - b.km).map((city) => city.code);
 }

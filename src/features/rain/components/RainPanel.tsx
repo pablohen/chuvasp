@@ -30,6 +30,7 @@ import { levelsProblem } from "~/features/levels/text";
 import { WarningList } from "~/features/warnings/components/WarningList";
 import { warningsLine } from "~/features/warnings/text";
 import { shortMoment } from "~/lib/dates";
+import { hasFloods, warningsAt } from "~/features/area/scope";
 import type { Scope } from "~/features/area/regions";
 import { legend, type Scheme } from "../bands";
 import type { Flood, LevelStation, NowResponse, Station } from "../schemas";
@@ -133,6 +134,8 @@ type Props = {
   nearMe: (above: ReactNode) => ReactNode;
   /** Whether those results show. */
   nearOpen: boolean;
+  /** From `NearMeResult`: the warnings for these are the visitor's. */
+  visitorCities: string[];
   /** The chosen flood, shown above them. */
   chosenFlood: Flood | undefined;
   search: ReactNode;
@@ -319,6 +322,7 @@ export function RainPanel({
   search,
   nearMe,
   nearOpen,
+  visitorCities,
   chosenFlood,
   scope,
   onScope,
@@ -343,7 +347,15 @@ export function RainPanel({
       : null;
   const warningsRef = useRef<HTMLElement>(null);
   const toWarnings =
-    nearOpen && data?.warnings ? warningsLine(data.warnings, nowMs) : null;
+    nearOpen && data?.warnings
+      ? warningsLine(
+          {
+            ...data.warnings,
+            items: warningsAt(data.warnings.items, visitorCities),
+          },
+          nowMs,
+        )
+      : null;
   const above = [
     toWarnings && (
       <UnstyledButton
@@ -381,7 +393,8 @@ export function RainPanel({
         {levelNote}
       </Text>
     ),
-    nearOpen && chosenFlood && (
+    // Otherwise its row in the list shows it.
+    (nearOpen || !hasFloods(scope)) && chosenFlood && (
       <Chosen key="flood" id={chosenFlood.id} reveal={reveal}>
         <Title order={2} size="h6">
           Alagamento escolhido
