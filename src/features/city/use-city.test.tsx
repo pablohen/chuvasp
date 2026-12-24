@@ -147,7 +147,9 @@ describe("useCity", () => {
     });
   const last = () => results.at(-1) as (typeof results)[number];
   /** The page's words for a result. */
-  const text = ({ retry, ...result }: (typeof results)[number]) =>
+  const text = (result: (typeof results)[number]) =>
+    html(result).replace(/<[^>]+>/g, "|");
+  const html = ({ retry, ...result }: (typeof results)[number]) =>
     renderToStaticMarkup(
       <MantineProvider>
         <RouterContextProvider router={router}>
@@ -158,7 +160,7 @@ describe("useCity", () => {
           />
         </RouterContextProvider>
       </MantineProvider>,
-    ).replace(/<[^>]+>/g, "|");
+    );
 
   it("shows an old page as old right after mount, and asks again", async () => {
     await mount(readAt(NOW - 5 * HOUR, 7));
@@ -202,6 +204,53 @@ describe("useCity", () => {
     await answer(Response.json(readAt(NOW, 3)));
     expect(text(last())).toContain("|3 mm|");
     expect(text(last())).not.toContain("Tentar de novo");
+  });
+
+  const unavailable = () => new Response(null, { status: 503 });
+  /** Fails a try and its one repetition. */
+  const fail = async () => {
+    await answer(unavailable());
+    await answer(unavailable());
+  };
+
+  it("keeps the button able to hold the focus while it tries", async () => {
+    await mount(null);
+    await fail();
+    await act(async () => last().retry());
+    const button = () => /<button[^>]*>/.exec(html(last()))?.[0] ?? "";
+    // A disabled button would drop the focus.
+    expect(button()).not.toMatch(/ disabled/);
+    expect(button()).toContain('aria-disabled="true"');
+    expect(button()).toContain('data-loading="true"');
+    await fail();
+    expect(button()).not.toMatch(/disabled/);
+    expect(button()).not.toContain("data-loading");
+  });
+
+  it("ignores a second click while it tries", async () => {
+    await mount(null);
+    await fail();
+    const before = answers.length;
+    await act(async () => last().retry());
+    await act(async () => last().retry());
+    expect(answers).toHaveLength(before + 1);
+    await fail();
+    // Neither click waits for later.
+    expect(answers).toHaveLength(before + 2);
+    expect(last().retrying).toBe(false);
+  });
+
+  it("doesn't show an automatic refresh as a try, even after one", async () => {
+    await mount(null);
+    await fail();
+    await act(async () => last().retry());
+    await fail();
+    const [before, seen] = [html(last()), results.length];
+    await act(async () => void client.refetchQueries());
+    expect(client.isFetching()).toBe(1);
+    await fail();
+    expect(results.slice(seen).some((r) => r.retrying)).toBe(false);
+    expect(html(last())).toBe(before);
   });
 
   it("is up to date when the browser brings the page back", async () => {

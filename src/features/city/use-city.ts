@@ -69,7 +69,7 @@ export function useCity(slug: string, initial: CityResponse | null) {
     };
   }, [refetch]);
 
-  // The server's page already says that it failed: only a new try shows as one.
+  // Only a try the visitor asked for shows as one, never an automatic refresh.
   const [asked, setAsked] = useState(false);
   const received =
     dataUpdatedAt === FROM_PAGE ? (clock?.mounted ?? 0) : dataUpdatedAt;
@@ -81,7 +81,7 @@ export function useCity(slug: string, initial: CityResponse | null) {
     retrying: !data && asked && query.isFetching,
     retry: () => {
       setAsked(true);
-      void refetch();
+      void refetch().finally(() => setAsked(false));
     },
     nowMs: data ? cityNow(data.generatedAt, received, clock?.now ?? null) : 0,
   };

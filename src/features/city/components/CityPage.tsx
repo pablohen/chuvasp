@@ -11,7 +11,7 @@ import {
 } from "@mantine/core";
 import { WarningCircleIcon } from "@phosphor-icons/react";
 import { Link } from "@tanstack/react-router";
-import { type ReactNode, useEffect, useRef } from "react";
+import type { ReactNode } from "react";
 import { type City, citySlug } from "~/features/area/cities";
 import { COVERAGE, NO_FLOOD_DATA } from "~/features/floods/text";
 import {
@@ -323,16 +323,6 @@ function Failed({
   retrying: boolean;
   onRetry: () => void;
 }) {
-  const button = useRef<HTMLButtonElement>(null);
-  const tried = useRef(false);
-  useEffect(() => {
-    if (retrying) tried.current = true;
-    else if (tried.current) {
-      tried.current = false;
-      // Disabled while loading, it lost the focus.
-      if (document.activeElement === document.body) button.current?.focus();
-    }
-  }, [retrying]);
   return (
     <Alert
       color="red"
@@ -341,11 +331,18 @@ function Failed({
       title="Não foi possível carregar os dados."
     >
       <Button
-        ref={button}
         size="xs"
         color="red"
-        onClick={onRetry}
+        onClick={retrying ? undefined : onRetry}
         loading={retrying}
+        // `loading` also disables the button, which would drop the focus.
+        renderRoot={(props) => (
+          <button
+            {...props}
+            disabled={false}
+            aria-disabled={retrying || undefined}
+          />
+        )}
       >
         Tentar de novo
       </Button>
