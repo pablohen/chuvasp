@@ -461,6 +461,15 @@ function areWithin(a: Piece, b: Piece, metres: number): boolean {
   return close;
 }
 
+const findDistrict = (name: string, { districts }: StreetIndex) => {
+  const key = districtKey(name);
+  return districts.get(DISTRICT_ALIASES[key] ?? key);
+};
+
+/** Without its district, a flood is never placed. */
+export const knowsDistrict = (name: string, streets: StreetIndex) =>
+  findDistrict(name, streets) !== undefined;
+
 /**
  * Finds a flood from the street, reference and district CGE wrote. When more
  * than one place fits, it says less rather than guess: a flood on the wrong
@@ -475,8 +484,7 @@ export function placeFlood(
   },
   streets: StreetIndex,
 ): Place {
-  const name = districtKey(flood.district);
-  const district = streets.districts.get(DISTRICT_ALIASES[name] ?? name);
+  const district = findDistrict(flood.district, streets);
   if (!district) return NOWHERE;
   const heading = headingOf(flood.street, flood.direction);
   const flooded = findStreet(flood.street, streets).filter(

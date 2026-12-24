@@ -153,6 +153,23 @@ describe("parseFloods", () => {
     expect(changed("Sentido:", "Mão:")).toThrow("CGE");
   });
 
+  it("gives up at once on a page made to be slow", () => {
+    const slow = (html: string) => {
+      const started = performance.now();
+      expect(() => parseFloods(html, DAY)).toThrow("CGE");
+      // It takes milliseconds; reading it all took seconds each.
+      expect(performance.now() - started).toBeLessThan(2_000);
+    };
+    const before = (mark: string, filler: string, count: number) =>
+      slow(heavy.replace(mark, () => filler.repeat(count) + mark));
+    const gap = '<li class="espaco"></li>';
+    before(gap, 'col-local">De ', 40_000);
+    before(gap, '">Sentido:', 60_000);
+    // With no "<" after them.
+    before("col-alagamentos-resumo", 'class="tit-bairros">', 40_000);
+    before("col-alagamentos-resumo", 'class="bairro x">', 40_000);
+  });
+
   it("throws on a page with neither floods nor the dry day's text", () => {
     const page = dry.replace("Não há registros", "Erro ao consultar");
     expect(() => parseFloods(page, "2026-07-15")).toThrow("CGE");

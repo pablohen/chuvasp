@@ -145,8 +145,9 @@ function AboutPage() {
             <List.Item>
               O CGE nem sempre informa quando um alagamento terminou. Sem essa
               informação, ele deixa de aparecer como ativo e passa a “Sem
-              horário de fim informado”. No mapa, depois de 24 horas; na página
-              do dia, assim que o dia termina.
+              horário de fim informado”. No mapa, depois de 24 horas, e ele fica
+              lá até o fim do dia seguinte; na página do dia, assim que o dia
+              termina.
             </List.Item>
           </List>
         </Section>

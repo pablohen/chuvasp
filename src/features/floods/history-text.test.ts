@@ -134,6 +134,16 @@ describe("floodsOfDay", () => {
     expect(startText(floods[0]!, atMs)).toBe("Início às 19:00");
   });
 
+  it("doesn't call a flood ended before its end", () => {
+    const late = flood({ endsAt: "2026-12-23T04:00:00.000Z" });
+    const at = (now: string) => {
+      const day = floodsOfDay("2026-12-22", [late], Date.parse(now));
+      return floodStatus(day.floods[0]!, day.atMs);
+    };
+    expect(at("2026-12-23T03:30:00Z")).toBe("Ativo · intransitável");
+    expect(at("2026-12-23T04:00:00Z")).toBe("Encerrado em 23 de dez., 01:00");
+  });
+
   it("dates an end after midnight", () => {
     const late = flood({ open: false, endsAt: "2026-12-23T04:00:00.000Z" });
     const { floods, atMs } = floodsOfDay("2026-12-22", [late], NOW);

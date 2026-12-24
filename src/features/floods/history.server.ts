@@ -1,5 +1,6 @@
 import type { Db } from "mongodb";
 import type { FloodDayDoc, FloodDoc } from "./collect.server";
+import { isShown } from "./active";
 import { DAY_MS, dayOf, FIRST_DAY } from "./days";
 import type { FloodDayResponse, FloodHistoryResponse } from "./history-schemas";
 import { normalizeStreet } from "./names";
@@ -127,25 +128,42 @@ export async function loadFloodHistory(
   };
 }
 
+/** How many of yesterday's floods are still shown on the map. */
+async function countOpenBefore(db: Db, now: Date): Promise<number> {
+  const yesterday = dayOf(now.getTime() - DAY_MS);
+  const read = await db
+    .collection<FloodDayDoc>("floodDays")
+    .findOne({ _id: yesterday });
+  if (!read?.readAt) return 0;
+  const docs = await db
+    .collection<FloodDoc>("floods")
+    .find({ ...currentFloods(yesterday, read.readAt), open: true })
+    .toArray();
+  return docs.filter((doc) => isShown(toFlood(doc), now.getTime())).length;
+}
+
 /** One day's floods, for GET /api/floods/:day. */
 export async function loadFloodDay(
   db: Db,
   day: string,
   now: Date,
 ): Promise<FloodDayResponse> {
-  const generatedAt = now.toISOString();
+  const base = {
+    day,
+    generatedAt: now.toISOString(),
+    ...(day === dayOf(now) && { openBefore: await countOpenBefore(db, now) }),
+  };
   const read = await db
     .collection<FloodDayDoc>("floodDays")
     .findOne({ _id: day });
-  if (!read?.readAt) return { day, generatedAt, readAt: null, items: [] };
+  if (!read?.readAt) return { ...base, readAt: null, items: [] };
   const docs = await db
     .collection<FloodDoc>("floods")
     .find(currentFloods(day, read.readAt))
     .sort({ startsAt: 1, street: 1, _id: 1 })
     .toArray();
   return {
-    day,
-    generatedAt,
+    ...base,
     readAt: read.readAt.toISOString(),
     items: docs.map(toFlood),
   };

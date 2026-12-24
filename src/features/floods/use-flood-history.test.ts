@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, spyOn } from "bun:test";
 import { QueryClient, QueryObserver } from "@tanstack/react-query";
-import { floodDayQuery, resultOf } from "./use-flood-history";
+import { floodDayQuery, refreshEvery, resultOf } from "./use-flood-history";
 
 const NOW = Date.parse("2026-12-24T02:30:00Z");
 const DAY = "2026-12-23";
@@ -59,6 +59,25 @@ describe("a day's query", () => {
     expect(now().data).toEqual(body);
     expect(now().error).toBeNull();
     expect(now().missing).toBe(false);
+  });
+
+  it("stops asking for a day the server doesn't have", async () => {
+    const { observer } = await load(404);
+    const every = () =>
+      refreshEvery(DAY, observer.getCurrentQuery().state, NOW);
+    expect(every()).toBe(false);
+    client.clear();
+    const kept = await load(200, 404);
+    await kept.observer.refetch();
+    // What was already shown goes on being refreshed.
+    expect(refreshEvery(DAY, kept.observer.getCurrentQuery().state, NOW)).toBe(
+      60_000,
+    );
+    client.clear();
+    const failed = await load(503);
+    expect(
+      refreshEvery(DAY, failed.observer.getCurrentQuery().state, NOW),
+    ).toBe(60_000);
   });
 
   it("refreshes today and yesterday, and no other day", () => {

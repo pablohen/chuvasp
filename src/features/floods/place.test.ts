@@ -3,6 +3,7 @@ import checked from "./fixtures/checked-places.json";
 import { parseFloods } from "./parse";
 import {
   indexStreets,
+  knowsDistrict,
   loadStreets,
   onceLoaded,
   type Place,
@@ -397,6 +398,11 @@ describe("placeFlood, when it can't tell", () => {
       metresFrom(place(streets, "R DUPLA", "R UM"), 3300, 1000),
     ).toBeLessThan(3);
     expect(place(streets, "R DUPLA", "R OUTRA").precision).toBe("none");
+  });
+
+  it("tells whether it knows a district, however CGE writes it", () => {
+    expect(knowsDistrict("SÉ", city())).toBe(true);
+    expect(knowsDistrict("Vila Nova", city())).toBe(false);
   });
 
   it("gives none for a street or district it doesn't know", () => {

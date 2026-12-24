@@ -131,7 +131,7 @@ export const NowResponseSchema = z.object({
       items: z.array(WarningSchema),
     })
     .optional(),
-  /** Today's, and yesterday's still active. */
+  /** Today's, and yesterday's still open. */
   floods: z
     .object({ status: SourceStatusSchema, items: z.array(FloodSchema) })
     .optional(),

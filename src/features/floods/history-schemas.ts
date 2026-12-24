@@ -37,5 +37,7 @@ export const FloodDayResponseSchema = z.object({
   /** Null while the day hasn't been read: unknown, not free of floods. */
   readAt: z.iso.datetime().nullable(),
   items: z.array(FloodSchema),
+  /** For today only: how many of yesterday's floods CGE hasn't closed. */
+  openBefore: count.optional(),
 });
 export type FloodDayResponse = z.infer<typeof FloodDayResponseSchema>;

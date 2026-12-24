@@ -217,6 +217,24 @@ describe.skipIf(!process.env.MONGODB_TEST_URI)("flood history", () => {
     });
   });
 
+  it("counts yesterday's open floods, for today only", async () => {
+    const open = { open: true, endsAt: null };
+    await store([
+      flood("2026-12-22", "R OPEN", open),
+      flood("2026-12-22", "R ENDED"),
+      flood("2026-12-22", "R REMOVED", {
+        ...open,
+        lastSeenAt: new Date(READ.getTime() - 1),
+      }),
+      flood("2026-12-21", "R OLDER", open),
+    ]);
+    const count = async (d: string) =>
+      FloodDayResponseSchema.parse(await loadFloodDay(db, d, NOW)).openBefore;
+    // Today hasn't been read, but yesterday has.
+    expect(await count("2026-12-23")).toBe(1);
+    expect(await count("2026-12-22")).toBeUndefined();
+  });
+
   it("says a day wasn't read, and shows nothing for it", async () => {
     // A run that stopped after the floods, before their day.
     await store(

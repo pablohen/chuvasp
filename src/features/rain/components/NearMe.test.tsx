@@ -58,6 +58,7 @@ const render = (
             at: station,
             stations: [{ station, km: 1 }],
             floods: [],
+            more: { active: 0, unknown: 0 },
             unplaced: 0,
             ...near,
           }
@@ -110,7 +111,7 @@ describe("NearMe", () => {
   });
 
   it("keeps the changing age out of what a screen reader repeats", () => {
-    const status = { lastSuccessAt: "2026-12-22T20:20:00.000Z", failing: true };
+    const status = { lastSuccessAt: "2026-12-22T20:00:00.000Z", failing: true };
     const at = Date.parse("2026-12-22T21:00:00Z");
     const html = render(
       { floods: [{ flood, km: 12 }] },
@@ -126,7 +127,39 @@ describe("NearMe", () => {
     );
     expect(live).toContain("Alagamentos desatualizados.");
     expect(live).not.toContain("há ");
-    expect(html).toContain("última consulta há 40 min");
+    expect(html).toContain("última consulta há 1 h");
+  });
+
+  it("says how many floods it leaves out, also to screen readers", () => {
+    const texts = { problem: null, spoken: null, none: null };
+    const html = render(
+      {
+        floods: [{ flood, km: 1 }],
+        more: { active: 10, unknown: 2 },
+        unplaced: 2,
+      },
+      texts,
+    );
+    for (const text of [
+      "E mais 10 ativos, mais distantes, e 2 sem horário de fim.",
+      "2 alagamentos sem local no mapa",
+    ])
+      expect(html.split(text)).toHaveLength(3);
+    expect(render({ floods: [{ flood, km: 1 }] }, texts)).not.toContain(
+      "E mais",
+    );
+  });
+
+  it("tells screen readers when the first flood may be over", () => {
+    const texts = { problem: null, spoken: null, none: null };
+    const spoken = (f: Flood) =>
+      render({ floods: [{ flood: f, km: 1 }] }, texts);
+    expect(spoken(flood)).toContain(
+      "Alagamento ativo mais próximo: R TESTE, a 1,0 km.",
+    );
+    expect(spoken({ ...flood, open: false })).toContain(
+      "Alagamento sem horário de fim mais próximo: R TESTE, a 1,0 km.",
+    );
   });
 
   it("shows the 2 nearest of each and folds the rest", () => {

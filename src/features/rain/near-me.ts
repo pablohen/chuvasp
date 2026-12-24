@@ -1,3 +1,4 @@
+import { floodPhase } from "~/features/floods/active";
 import type { Flood, Station } from "./schemas";
 import outline from "./metro-outline.json";
 import { distanceKm, nearest } from "./view";
@@ -10,8 +11,10 @@ export type NearMeResult =
       kind: "ok";
       at: { lat: number; lon: number };
       stations: { station: Station; km: number }[];
-      /** Not the ended ones: they could push out an active one. */
+      /** Active ones first, and never the ended: neither pushes one out. */
       floods: { flood: Flood; km: number }[];
+      /** How many more have a place, but didn't fit. */
+      more: { active: number; unknown: number };
       /** How many more can't be measured, having no place on the map. */
       unplaced: number;
     }
@@ -70,6 +73,7 @@ export function resolveNearMe(
   position: Position,
   stations: Station[],
   floods: Flood[] = [],
+  nowMs = Date.now(),
 ): NearMeResult {
   const message = (text: string) => ({ kind: "message", text }) as const;
   if ("errorCode" in position)
@@ -83,16 +87,24 @@ export function resolveNearMe(
   if (!first) return message("Os dados ainda não carregaram.");
   if (!inMetro(position) && first.km > BORDER_KM)
     return message("Você parece estar fora da Grande São Paulo.");
-  const open = floods.filter((f) => !f.endsAt);
+  const open = floods.filter((f) => floodPhase(f, nowMs) !== "ended");
   const measured = open.flatMap((flood) => {
     const km = floodKm(flood, position);
     return km === null ? [] : [{ flood, km }];
   });
+  const isUnknown = ({ flood }: { flood: Flood }) =>
+    floodPhase(flood, nowMs) === "unknown";
+  measured.sort(
+    (a, b) => Number(isUnknown(a)) - Number(isUnknown(b)) || a.km - b.km,
+  );
+  const cut = measured.slice(LIMIT);
+  const unknown = cut.filter(isUnknown).length;
   return {
     kind: "ok",
     at: position,
     stations: closest,
-    floods: measured.sort((a, b) => a.km - b.km).slice(0, LIMIT),
+    floods: measured.slice(0, LIMIT),
+    more: { active: cut.length - unknown, unknown },
     unplaced: open.length - measured.length,
   };
 }

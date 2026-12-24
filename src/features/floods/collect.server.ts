@@ -2,10 +2,16 @@ import type { Db } from "mongodb";
 import { recordSource, type SourceDoc } from "~/features/rain/collect.server";
 import type { NowResponse } from "~/features/rain/schemas";
 import { fetchText } from "~/lib/fetch-json.server";
-import { floodPhase } from "./active";
+import { isShown } from "./active";
 import { DAY_MS, dayOf, FIRST_DAY } from "./days";
 import { floodsUrl, type ParsedFlood, parseFloods } from "./parse";
-import { loadStreets, PLACE_VERSION, type Place, placeFlood } from "./place";
+import {
+  knowsDistrict,
+  loadStreets,
+  PLACE_VERSION,
+  type Place,
+  placeFlood,
+} from "./place";
 import { currentFloods, toFlood } from "./stored.server";
 
 /** Kept forever; see `loadFloods` for which ones are current. */
@@ -28,6 +34,8 @@ export type FloodDayDoc = {
   failedAt: Date | null;
 };
 
+/** CGE answers through a cache. In seconds, as old as the map calls stale. */
+const MAX_AGE_S = 45 * 60;
 const FILL_PER_RUN = 6;
 const RETRY_MS = DAY_MS;
 /**
@@ -44,11 +52,22 @@ const dayBefore = (day: string) =>
 const hasEnded = (day: string, at: Date) =>
   at.getTime() >= startOf(day).getTime() + DAY_MS;
 
-/** Each flood's place, or null if the streets can't be loaded. */
-async function placeAll(floods: ParsedFlood[]): Promise<Place[] | null> {
+/**
+ * Each flood's place, or null if the streets can't be loaded. Districts that
+ * aren't known are logged, unless they are already in `unknown`.
+ */
+async function placeAll(
+  floods: ParsedFlood[],
+  unknown: Set<string>,
+): Promise<Place[] | null> {
   if (floods.length === 0) return [];
   try {
     const streets = await loadStreets();
+    for (const { district } of floods) {
+      if (unknown.has(district) || knowsDistrict(district, streets)) continue;
+      unknown.add(district);
+      console.error(`CGE: unknown district "${district}"`);
+    }
     return floods.map((flood) => placeFlood(flood, streets));
   } catch (err) {
     console.error("placing floods failed:", err);
@@ -70,8 +89,9 @@ async function storeDay(
   day: string,
   now: Date,
   floods: ParsedFlood[],
+  unknownDistricts: Set<string>,
 ): Promise<number> {
-  const places = await placeAll(floods);
+  const places = await placeAll(floods, unknownDistricts);
   if (floods.length > 0) {
     const docs = db.collection<FloodDoc>("floods");
     await docs.createIndex({ day: 1 });
@@ -147,9 +167,10 @@ async function missingDays(
 
 /**
  * Reads today's floods from CGE, then yesterday's until noon and for as long
- * as one is active, since some end after midnight, then a few days still
- * missing from the history. One request at a time. `ok` covers today and yesterday; `floods` counts today's and
- * `filled` the missing days read. Database errors are thrown.
+ * as one is open, since CGE closes some later, then a few days still missing
+ * from the history. One request at a time. `ok` covers today and yesterday;
+ * `floods` counts today's and `filled` the missing days read. Database errors
+ * are thrown.
  */
 export async function collectFloods(
   db: Db,
@@ -160,6 +181,7 @@ export async function collectFloods(
   const before = (ms: number) => performance.now() - startedMs < ms;
   const today = dayOf(now);
   const yesterday = dayBefore(today);
+  const unknownDistricts = new Set<string>();
   /** Returns CGE's errors; those from the database are thrown. */
   const readDay = async (day: string, attempts?: 1) => {
     let floods: ParsedFlood[];
@@ -169,13 +191,14 @@ export async function collectFloods(
         `CGE ${day}`,
         fetcher,
         attempts,
+        MAX_AGE_S,
       );
       floods = parseFloods(page, day);
     } catch (error) {
       console.error(`floods collection failed for ${day}:`, error);
       return { error };
     }
-    return { count: await storeDay(db, day, now, floods) };
+    return { count: await storeDay(db, day, now, floods, unknownDistricts) };
   };
 
   const read = await readDay(today);
@@ -186,7 +209,7 @@ export async function collectFloods(
 
   const rereadYesterday =
     now.getTime() < startOf(today).getTime() + DAY_MS / 2 ||
-    // Those of yesterday are only returned while active.
+    // Those of yesterday are only returned while open.
     (await loadFloods(db, now)).items.some((f) => f.day === yesterday);
   let error: unknown = null;
   if (rereadYesterday) {
@@ -223,8 +246,8 @@ export async function collectFloods(
 }
 
 /**
- * Today's floods, and yesterday's still active, for GET /api/now. See
- * `isCurrent` for which ones count and why days are read first.
+ * Today's floods, and yesterday's still open, for GET /api/now. See
+ * `isShown`, and `isCurrent` for which ones count and why days are read first.
  */
 export async function loadFloods(
   db: Db,
@@ -251,8 +274,6 @@ export async function loadFloods(
       lastSuccessAt: source?.lastSuccessAt?.toISOString() ?? null,
       failing: Boolean(source?.lastError),
     },
-    items: floods.filter(
-      (f) => f.day === today || floodPhase(f, now.getTime()) === "active",
-    ),
+    items: floods.filter((f) => isShown(f, now.getTime())),
   };
 }

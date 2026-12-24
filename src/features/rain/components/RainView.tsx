@@ -139,7 +139,8 @@ export function RainView({ search, onSearchChange }: Props) {
   const [position, setPosition] = useState<
     (Position & { nonce: number }) | null
   >(null);
-  const nearMe = position && resolveNearMe(position, stations, allFloods);
+  const nearMe =
+    position && resolveNearMe(position, stations, allFloods, nowMs);
   const nearby = nearMe?.kind === "ok";
   const visitor = useMemo(
     () => (nearby && position && "lat" in position ? position : null),

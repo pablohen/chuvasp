@@ -21,7 +21,7 @@ import { groupFloods } from "./floods";
 
 const FOLD_OVER = 5;
 
-/** Today's floods. Choosing one shows it on the map. */
+/** The floods that `groupFloods` keeps. Choosing one shows it on the map. */
 export function FloodList({
   floods: { status, items },
   nowMs,
@@ -58,6 +58,8 @@ export function FloodList({
   const unplaced = all.filter((f) => f.place.precision === "none").length;
   const problem = floodsProblem(status, nowMs);
   const none = noFloodsText(status, all, nowMs);
+  const noEnd = noEndText(unknown, nowMs);
+  const namesNoEnd = none?.includes(noEnd);
   const rows = (list: Flood[], label: string) =>
     list.length > 0 && (
       <Stack component="ul" gap={0} m={0} p={0} aria-label={label}>
@@ -83,10 +85,10 @@ export function FloodList({
       </Stack>
     );
   /** What comes after the first few, folded. */
-  const rest = (list: Flood[], countText: (count: number) => string) => {
+  const rest = (list: Flood[], countText: (folded: Flood[]) => string) => {
     const folded = list.slice(FOLD_OVER);
     if (folded.length === 0) return null;
-    const summary = `Mais ${countText(folded.length)}`;
+    const summary = `Mais ${countText(folded)}`;
     return (
       <Fold summary={summary} holds={folded.find((f) => f.id === selected)?.id}>
         {rows(folded, summary)}
@@ -112,7 +114,7 @@ export function FloodList({
         </Group>
       )}
       {none && (
-        <Text size="sm" c="dimmed">
+        <Text size="sm" c={namesNoEnd ? undefined : "dimmed"}>
           {none}
         </Text>
       )}
@@ -156,11 +158,16 @@ export function FloodList({
         </Text>
       )}
       {rows(active.slice(0, FOLD_OVER), "Alagamentos ativos")}
-      {rest(active, activeText)}
+      {rest(active, (folded) => activeText(folded.length))}
+      {unknown.length > 0 && !namesNoEnd && (
+        <Text size="sm" fw={600}>
+          {noEnd}
+        </Text>
+      )}
       {rows(unknown.slice(0, FOLD_OVER), "Alagamentos sem horário de fim")}
-      {rest(unknown, noEndText)}
+      {rest(unknown, (folded) => noEndText(folded, nowMs))}
       {rows(ended.slice(0, FOLD_OVER), "Alagamentos encerrados hoje")}
-      {rest(ended, endedText)}
+      {rest(ended, (folded) => endedText(folded.length))}
     </Stack>
   );
 }

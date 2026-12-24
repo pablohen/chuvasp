@@ -65,7 +65,7 @@ describe("FloodList", () => {
     for (const [status, problem] of [
       [
         { ...ok, failing: true },
-        "Alagamentos desatualizados: última consulta há 5 min.",
+        "A última consulta ao CGE falhou ou ficou incompleta: podem faltar alagamentos.",
       ],
       [
         { lastSuccessAt: null, failing: false },
@@ -133,6 +133,25 @@ describe("FloodList", () => {
     expect(render({ items })).toContain(
       "Mais 1 alagamento sem horário de fim<",
     );
+  });
+
+  it("counts yesterday's open floods, and never says there are none", () => {
+    const old = (id: string) =>
+      flood(id, { day: "2026-12-15", startsAt: "2026-12-15T12:00:00.000Z" });
+    const count = "2 alagamentos de ontem sem horário de fim";
+    const items = [old("A"), old("B")];
+    for (const [status, more] of [
+      [ok, []],
+      [{ ...ok, failing: true }, []],
+      [{ ...ok, lastSuccessAt: "2026-12-16T02:59:00.000Z" }, []],
+      [ok, [flood("AGORA")]],
+      [ok, [ended("FIM")]],
+    ] as const) {
+      const html = render({ status, items: [...items, ...more] });
+      expect(html.split(count)).toHaveLength(2);
+      expect(html).not.toContain(NONE);
+      expect(html).toContain("Sem horário de fim informado");
+    }
   });
 
   it("says when a street is all that is known", () => {

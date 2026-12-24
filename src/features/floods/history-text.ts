@@ -52,6 +52,9 @@ export const readText = (readAt: string) =>
 
 export const floodsText = (count: number) =>
   `${count} ${count === 1 ? "alagamento" : "alagamentos"}`;
+/** On today's page, which lists only what began today. */
+export const openBeforeText = (count: number) =>
+  `${floodsText(count)} de ontem que o CGE ainda não encerrou`;
 export const daysText = (count: number) =>
   `${count} ${count === 1 ? "dia" : "dias"}`;
 export const timesText = ({
@@ -109,7 +112,8 @@ export function serverNow(
 /**
  * A day's floods and the moment to describe them at. Today's are as on the
  * map. A past day is over, so a flood CGE left open has no known end, however
- * recent it is, and times are told from that day.
+ * recent it is, unless CGE gave one still to come. Times are told from that
+ * day.
  */
 export function floodsOfDay(
   day: string,
@@ -118,7 +122,11 @@ export function floodsOfDay(
 ): { floods: Flood[]; atMs: number } {
   if (day === dayOf(nowMs)) return { floods: items, atMs: nowMs };
   return {
-    floods: items.map((f) => (f.open ? { ...f, open: false } : f)),
+    floods: items.map((f) =>
+      f.open && !(f.endsAt && Date.parse(f.endsAt) > nowMs)
+        ? { ...f, open: false }
+        : f,
+    ),
     // Noon in Brasília.
     atMs: Date.parse(`${day}T12:00:00-03:00`),
   };

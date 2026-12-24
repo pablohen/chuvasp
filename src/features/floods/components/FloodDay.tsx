@@ -21,6 +21,7 @@ import {
   neighbours,
   NONE,
   NOT_LISTED,
+  openBeforeText,
   READ_EARLY,
   readText,
   UNREAD,
@@ -220,7 +221,7 @@ function Floods({
           )}
         </Stack>
         {group(active, activeText(active.length))}
-        {group(unknown, noEndText(unknown.length))}
+        {group(unknown, noEndText(unknown, atMs))}
         {group(
           ended,
           `${floodsText(ended.length)} ${ended.length === 1 ? "encerrado" : "encerrados"}`,
@@ -232,21 +233,35 @@ function Floods({
 
 function Read({
   day,
-  data: { readAt, items },
+  data: { readAt, items, openBefore = 0 },
   nowMs,
 }: {
   day: string;
   data: FloodDayResponse;
   nowMs: number;
 }) {
+  const today = day === dayOf(nowMs);
+  const { before } = neighbours(day, nowMs);
+  const older = today && openBefore > 0 && before && (
+    <Anchor
+      fw={600}
+      renderRoot={(props) => (
+        <Link {...props} to="/floods/$day" params={{ day: before }} />
+      )}
+    >
+      {openBeforeText(openBefore)}
+    </Anchor>
+  );
   if (!readAt)
     return (
-      <div>
-        <Text fw={600}>{UNREAD}</Text>
-        <Text size="sm">{UNREAD_MEANING}</Text>
-      </div>
+      <>
+        <div>
+          <Text fw={600}>{UNREAD}</Text>
+          <Text size="sm">{UNREAD_MEANING}</Text>
+        </div>
+        {older}
+      </>
     );
-  const today = day === dayOf(nowMs);
   const problem = today
     ? floodsProblem({ lastSuccessAt: readAt, failing: false }, nowMs)
     : readEarly(day, readAt)
@@ -264,12 +279,14 @@ function Read({
           </Text>
         )}
       </div>
+      {older}
       {items.length > 0 ? (
         // A new day gets a new map, around its own floods.
         <Floods key={day} day={day} items={items} nowMs={nowMs} />
       ) : (
-        // With an old read of today, nobody knows.
-        !(today && problem) && <Text fw={600}>{NONE}</Text>
+        // With an old read of today, nobody knows. And beside yesterday's open
+        // floods, it would sound as if there were none now.
+        !(today && problem) && !older && <Text fw={600}>{NONE}</Text>
       )}
     </>
   );

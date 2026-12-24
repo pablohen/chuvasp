@@ -3,6 +3,8 @@ import type { Flood } from "~/features/rain/schemas";
 import {
   floodStatus,
   floodsProblem,
+  floodsProblemSpoken,
+  noEndText,
   noFloodsText,
   startText,
   unplacedText,
@@ -42,6 +44,16 @@ describe("floodStatus", () => {
     );
   });
 
+  it("doesn't call a flood ended before its end", () => {
+    const endsAt = new Date(NOW + 60_000).toISOString();
+    expect(floodStatus({ ...flood, endsAt }, NOW)).toBe(
+      "Ativo · intransitável",
+    );
+    expect(floodStatus({ ...flood, endsAt }, NOW + 60_000)).toBe(
+      "Encerrado às 18:01",
+    );
+  });
+
   it("never calls a flood active or ended when nobody knows", () => {
     expect(floodStatus({ ...flood, open: false }, NOW)).toBe(
       "Sem horário de fim informado",
@@ -78,6 +90,20 @@ describe("unplacedText", () => {
   });
 });
 
+describe("noEndText", () => {
+  it("says which are from yesterday", () => {
+    const today = { ...flood, open: false };
+    const yesterday = { ...flood, day: "2026-12-15" };
+    expect(noEndText([today], NOW)).toBe("1 alagamento sem horário de fim");
+    expect(noEndText([yesterday, yesterday], NOW)).toBe(
+      "2 alagamentos de ontem sem horário de fim",
+    );
+    expect(noEndText([today, yesterday], NOW)).toBe(
+      "2 alagamentos sem horário de fim, 1 de ontem",
+    );
+  });
+});
+
 describe("floodsProblem", () => {
   it("says nothing after a recent read", () => {
     expect(
@@ -92,9 +118,20 @@ describe("floodsProblem", () => {
       );
   });
 
-  it("gives the age of failing or old data", () => {
-    expect(floodsProblem({ failing: true, lastSuccessAt: ago(40) }, NOW)).toBe(
-      "Alagamentos desatualizados: última consulta há 40 min.",
+  it("doesn't call a list just read old when something failed", () => {
+    const partial =
+      "A última consulta ao CGE falhou ou ficou incompleta: podem faltar alagamentos.";
+    for (const minutes of [0, 40]) {
+      const status = { failing: true, lastSuccessAt: ago(minutes) };
+      expect(floodsProblem(status, NOW)).toBe(partial);
+      expect(floodsProblemSpoken(status, NOW)).toBe(partial);
+      expect(noFloodsText(status, [], NOW)).toBeNull();
+    }
+  });
+
+  it("gives the age of old data", () => {
+    expect(floodsProblem({ failing: true, lastSuccessAt: ago(46) }, NOW)).toBe(
+      "Alagamentos desatualizados: última consulta há 46 min.",
     );
     expect(floodsProblem({ failing: false, lastSuccessAt: ago(60) }, NOW)).toBe(
       "Alagamentos desatualizados: última consulta há 1 h.",
@@ -142,5 +179,20 @@ describe("noFloodsText", () => {
 
   it("says nothing while one is active", () => {
     expect(noFloodsText(ok, [flood], NOW)).toBeNull();
+  });
+
+  it("names yesterday's open floods instead of saying there are none", () => {
+    const old = {
+      ...flood,
+      day: "2026-12-15",
+      startsAt: "2026-12-15T12:00:00.000Z",
+    };
+    const text =
+      "2 alagamentos de ontem sem horário de fim: não se sabe se já acabaram. O ChuvaSP não avalia se as ruas já podem ser usadas.";
+    expect(noFloodsText(ok, [old, old], NOW)).toBe(text);
+    expect(noFloodsText(ok, [old, old, { ...flood, ...ended }], NOW)).toBe(
+      text,
+    );
+    expect(noFloodsText(ok, [old], NOW)).toContain("se já acabou.");
   });
 });

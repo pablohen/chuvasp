@@ -1,5 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import type { Flood } from "~/features/rain/schemas";
+import { parseFloods } from "../parse";
+import { noFloodsText } from "../text";
 import { floodBounds, groupFloods, toFloodFeatures } from "./floods";
 
 const NOW = Date.parse("2026-12-16T21:00:00Z");
@@ -53,7 +55,45 @@ describe("groupFloods", () => {
     expect(ids(groups.ended)).toEqual(["just ended", "ended"]);
   });
 
-  it("keeps only yesterday's active floods, as the server does", () => {
+  it("keeps a heavy day's open floods until the next day ends", async () => {
+    const page = await Bun.file(
+      new URL("../fixtures/2026-12-16.html", import.meta.url),
+    ).text();
+    const items = parseFloods(page, "2026-12-16").map((f) =>
+      flood(f.id, {
+        open: f.open,
+        startsAt: f.startsAt.toISOString(),
+        endsAt: f.endsAt?.toISOString() ?? null,
+      }),
+    );
+    for (const [time, active, unknown] of [
+      ["2026-12-17T03:30:00Z", 17, 0], // 00:30
+      ["2026-12-17T15:15:00Z", 0, 17], // 12:15
+      ["2026-12-18T02:50:00Z", 0, 17], // 23:50
+      ["2026-12-18T03:05:00Z", 0, 0], // 00:05 the day after
+    ] as const) {
+      const now = Date.parse(time);
+      const groups = groupFloods(items, now);
+      expect(groups.active).toHaveLength(active);
+      expect(groups.unknown).toHaveLength(unknown);
+      expect(groups.ended).toEqual([]);
+      const status = {
+        lastSuccessAt: time.replace("Z", ".000Z"),
+        failing: false,
+      };
+      const text = noFloodsText(
+        status,
+        [...groups.active, ...groups.unknown],
+        now,
+      );
+      if (active) expect(text).toBeNull();
+      else if (unknown)
+        expect(text).toStartWith("17 alagamentos de ontem sem horário de fim");
+      else expect(text).toBe("Nenhum alagamento registrado pelo CGE hoje.");
+    }
+  });
+
+  it("keeps only yesterday's open floods, as the server does", () => {
     // An old response, still open after midnight in Brasília.
     const midnight = Date.parse("2026-12-17T03:10:00Z");
     const groups = groupFloods(

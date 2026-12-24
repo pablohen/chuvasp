@@ -19,9 +19,16 @@ export function floodsUrl(day: string): string {
   return `https://www.cgesp.org/v3/alagamentos.jsp?dataBusca=${brazilian(day)}`;
 }
 
+/**
+ * Real floods take under 700 characters, and names under 40. The patterns
+ * below get slow on long ones, and would hold up the rain and the warnings.
+ */
+const MAX_FLOOD = 5_000;
+const MAX_NAME = 200;
+
 // In page order: a zone, then each district, its total and its floods.
 const PARTS =
-  /class="tit-bairros">(?<zone>[^<]*)<|class="bairro [^"]*">(?<district>[^<]*)<|class="total-pts [^"]*">\s*(?<total>\d+) pts?\.|(?<flood>class="ponto-de-alagamento")/g;
+  /class="tit-bairros">(?<zone>[^<]{0,201})|class="bairro [^"]*">(?<district>[^<]{0,201})|class="total-pts [^"]*">\s*(?<total>\d+) pts?\.|(?<flood>class="ponto-de-alagamento")/g;
 const STATUS = /<li class="(in)?ativo-(in)?transitavel"/g;
 const WHERE =
   /col-local">De (?<from>[^<]*?) a (?<to>[^<]*)<br\/>(?<street>[^<]*)<\/li>/;
@@ -57,6 +64,10 @@ function clean(raw: string) {
 
 const required = (raw: string, name: string) =>
   clean(raw) || fail(`empty ${name}`);
+
+/** The name of a zone or district. PARTS reads one letter past the limit. */
+const title = (raw: string, name: string) =>
+  raw.length > MAX_NAME ? fail(`${name} too long`) : required(raw, name);
 
 function optional(raw: string) {
   const text = clean(raw);
@@ -122,16 +133,17 @@ export function parseFloods(html: string, day: string): ParsedFlood[] {
   parts.forEach((part, i) => {
     const found = part.groups ?? {};
     if (found.zone !== undefined) {
-      zone = required(found.zone, "zone");
+      zone = title(found.zone, "zone");
     } else if (found.district !== undefined) {
       closeDistrict();
-      district = { name: required(found.district, "district"), found: 0 };
+      district = { name: title(found.district, "district"), found: 0 };
     } else if (found.total !== undefined) {
       if (!district || district.total !== undefined) fail("stray total");
       district.total = Number(found.total);
     } else {
       if (!zone || !district) fail("flood outside a district");
       const block = list.slice(part.index, parts[i + 1]?.index);
+      if (block.length > MAX_FLOOD) fail("flood too long");
       const { from, ...flood } = readFlood(block, day);
       const { street, direction, reference } = flood;
       const key = [day, street, direction, reference, from].join("|");

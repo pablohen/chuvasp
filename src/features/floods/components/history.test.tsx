@@ -97,6 +97,26 @@ describe("FloodDay", () => {
     );
   });
 
+  it("says on today's page that yesterday's floods are still open", () => {
+    const readAt = "2026-12-24T02:20:00.000Z";
+    const text = "17 alagamentos de ontem que o CGE ainda não encerrou";
+    const html = dayPage("2026-12-23", { readAt, items: [], openBefore: 17 });
+    expect(html).toContain(text);
+    expect(html).toContain('href="/floods/2026-12-22"');
+    expect(html).not.toContain(NONE);
+    const items = [flood("A", { day: "2026-12-23", startsAt: readAt })];
+    expect(dayPage("2026-12-23", { readAt, items, openBefore: 17 })).toContain(
+      text,
+    );
+    // Received before midnight, for what was then today.
+    expect(
+      dayPage("2026-12-22", { readAt, items: [], openBefore: 17 }),
+    ).not.toContain("de ontem");
+    expect(
+      dayPage("2026-12-23", { readAt, items: [], openBefore: 0 }),
+    ).toContain(NONE);
+  });
+
   it("tells loading and an error from an empty day", () => {
     const loading = dayPage("2026-12-16", undefined);
     const failed = dayPage("2026-12-16", undefined, new Error("HTTP 503"));

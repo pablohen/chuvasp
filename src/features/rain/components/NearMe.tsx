@@ -11,7 +11,13 @@ import { type ReactNode, type RefObject, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { FloodRow } from "~/features/floods/components/FloodRow";
 import { Fold } from "~/features/floods/components/Fold";
-import { COVERAGE, nearText, unplacedText } from "~/features/floods/text";
+import { floodPhase } from "~/features/floods/active";
+import {
+  COVERAGE,
+  moreText,
+  nearText,
+  unplacedText,
+} from "~/features/floods/text";
 import type { NearMeResult, Position } from "../near-me";
 import type { Station } from "../schemas";
 import { type rainNote, shortName } from "../view";
@@ -106,6 +112,12 @@ export function NearMe({
   const closest = near?.stations[0];
   const floods = near?.floods ?? [];
   const closestFlood = floods[0];
+  const more = near && moreText(near.more);
+  // Active ones come first, so another flood may be closer.
+  const closestKind =
+    closestFlood && floodPhase(closestFlood.flood, nowMs) === "active"
+      ? "ativo"
+      : "sem horário de fim";
   const none = floods.length === 0 && floodTexts?.none;
   const floodNote = floodTexts?.problem ?? none;
   const spokenNote = floodTexts?.spoken ?? none;
@@ -179,7 +191,12 @@ export function NearMe({
             {KM.format(closest.km)} km.
             {note && ` ${note.spoken}`}
             {closestFlood &&
-              ` Alagamento mais próximo: ${closestFlood.flood.street}, ${floodDistance(closestFlood)}.`}
+              ` Alagamento ${closestKind} mais próximo: ${closestFlood.flood.street}, ${floodDistance(closestFlood)}.`}
+            {floodTexts && more && ` ${more}`}
+            {floodTexts &&
+              near &&
+              near.unplaced > 0 &&
+              ` ${unplacedText(near.unplaced)}.`}
             {spokenNote && ` ${spokenNote}`}
             {floodTexts && ` Alagamentos: ${COVERAGE}`}
           </VisuallyHidden>
@@ -210,6 +227,7 @@ export function NearMe({
               {floodRows(moreFloods, moreFloodsText)}
             </Fold>
           )}
+          {more && <Text size="xs">{more}</Text>}
           {(floods.length > 0 || near.unplaced > 0) && (
             <Text size="xs" c="dimmed">
               Fora desta lista: os encerrados

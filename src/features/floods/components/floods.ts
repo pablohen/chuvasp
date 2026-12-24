@@ -5,24 +5,20 @@ import type {
   Point,
 } from "geojson";
 import type { Flood } from "~/features/rain/schemas";
-import { floodPhase } from "../active";
+import { floodPhase, isShown } from "../active";
 import { FLOOD_ICONS, type FloodIcon, floodIconOf } from "../icons";
-import { dayOf } from "../text";
 
 export type FloodGroups = Record<"active" | "unknown" | "ended", Flood[]>;
 
 /**
- * The floods to show, latest first and impassable before passable. Yesterday's
- * go once they aren't active, as on the server: the response may be from
- * before midnight.
+ * The floods to show, latest first and impassable before passable. Those
+ * that `isShown` drops go, as on the server: the response may be from before
+ * midnight.
  */
 export function groupFloods(items: Flood[], nowMs: number): FloodGroups {
-  const today = dayOf(nowMs);
   const groups: FloodGroups = { active: [], unknown: [], ended: [] };
-  for (const f of items) {
-    const phase = floodPhase(f, nowMs);
-    if (phase === "active" || f.day === today) groups[phase].push(f);
-  }
+  for (const f of items)
+    if (isShown(f, nowMs)) groups[floodPhase(f, nowMs)].push(f);
   const start = (f: Flood) => Date.parse(f.startsAt);
   groups.active.sort(
     (a, b) => Number(a.passable) - Number(b.passable) || start(b) - start(a),

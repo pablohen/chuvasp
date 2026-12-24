@@ -2,6 +2,7 @@ import { describe, expect, it } from "bun:test";
 import { resolveNearMe } from "./near-me";
 import type { Flood, Station } from "./schemas";
 
+const NOW = Date.parse("2026-12-22T21:00:00Z");
 const SE = { lat: -23.5503, lon: -46.6339 };
 /** Stations going north from Sé, about 1.1 km apart, listed farthest first. */
 const stations: Station[] = [7, 6, 5, 4, 3, 2, 1].map((n) => ({
@@ -40,7 +41,7 @@ const point = (north: number): Flood["place"] => ({
 
 describe("floods near me", () => {
   const near = (floods: Flood[]) => {
-    const result = resolveNearMe(SE, stations, floods);
+    const result = resolveNearMe(SE, stations, floods, NOW);
     if (result.kind !== "ok") throw new Error(result.text);
     return result;
   };
@@ -90,6 +91,25 @@ describe("floods near me", () => {
       "5",
     ]);
     expect(result.unplaced).toBe(0);
+    expect(result.more).toEqual({ active: 1, unknown: 0 });
+  });
+
+  it("puts active floods first, and counts what it leaves out", () => {
+    const open = { startsAt: "2026-12-21T20:00:00.000Z", day: "2026-12-21" };
+    const soon = "2026-12-22T21:30:00.000Z";
+    const result = near([
+      ...[1, 2, 3].map((n) => flood(`old ${n}`, point(n / 1000), open)),
+      ...[1, 2, 3].map((n) => flood(`new ${n}`, point(n / 10))),
+      flood("ends soon", point(0.05), { endsAt: soon }),
+    ]);
+    expect(result.floods.map((f) => f.flood.id)).toEqual([
+      "ends soon",
+      "new 1",
+      "new 2",
+      "new 3",
+      "old 1",
+    ]);
+    expect(result.more).toEqual({ active: 0, unknown: 2 });
   });
 });
 
