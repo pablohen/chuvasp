@@ -1,0 +1,274 @@
+[
+  {
+    "district": "Casa Verde",
+    "street": "AV NSRA DO O",
+    "reference": "AV ANTONIO MUNHOZ BONILHA",
+    "precision": "intersection",
+    "confirmedBy": "geosampa",
+    "at": [-46.68468, -23.50391]
+  },
+  {
+    "district": "Casa Verde",
+    "street": "R DOMINGOS MARCHETTI",
+    "reference": "R MAEST GABRIEL MIGLIORI",
+    "precision": "intersection",
+    "confirmedBy": "geosampa",
+    "at": [-46.68032, -23.50908]
+  },
+  {
+    "district": "Vila Maria/ Vila Guilherme",
+    "street": "AV MOYSES ROYSEN",
+    "reference": "AV MORVAN DIAS DE FIGUEIREDO",
+    "precision": "intersection",
+    "confirmedBy": "geosampa",
+    "at": [-46.61841, -23.51811]
+  },
+  {
+    "district": "Pirituba/Jaraguá",
+    "street": "AV OTAVIANO ALVES DE LIMA",
+    "reference": "PTE ATTILIO FONTANA",
+    "precision": "intersection",
+    "confirmedBy": "geosampa",
+    "at": [-46.72672, -23.51389]
+  },
+  {
+    "district": "Sé",
+    "street": "R GLICERIO",
+    "reference": "R S PAULO (LIBERDADE)",
+    "precision": "intersection",
+    "confirmedBy": "geosampa",
+    "at": [-46.62958, -23.55679]
+  },
+  {
+    "district": "Sé",
+    "street": "AV DO ESTADO",
+    "reference": "AV MERCURIO",
+    "precision": "intersection",
+    "confirmedBy": "geosampa",
+    "at": [-46.62808, -23.54146]
+  },
+  {
+    "district": "Sé",
+    "street": "R DA CONSOLACAO",
+    "reference": "R JOAO GUIMARAES ROSA",
+    "precision": "intersection",
+    "confirmedBy": "geosampa",
+    "at": [-46.64787, -23.54763]
+  },
+  {
+    "district": "Butantã",
+    "street": "AV JULES RIMET",
+    "reference": "R SERGIO PAULO FREDDI",
+    "precision": "intersection",
+    "confirmedBy": "geosampa",
+    "at": [-46.71857, -23.602]
+  },
+  {
+    "district": "Butantã",
+    "street": "AV PDE LEBRET",
+    "reference": "AV JULES RIMET",
+    "precision": "intersection",
+    "confirmedBy": "geosampa",
+    "at": [-46.71857, -23.60111]
+  },
+  {
+    "district": "Lapa",
+    "street": "MARGINAL TIETE CBAS CENTRAL",
+    "reference": "PTE ATTILIO FONTANA",
+    "precision": "intersection",
+    "confirmedBy": "geosampa",
+    "at": [-46.72631, -23.51535]
+  },
+  {
+    "district": "Lapa",
+    "street": "AV POMPEIA",
+    "reference": "R PALESTRA ITALIA",
+    "precision": "intersection",
+    "confirmedBy": "geosampa",
+    "at": [-46.68223, -23.52644]
+  },
+  {
+    "district": "Lapa",
+    "street": "AV ANTARTICA",
+    "reference": "AV MARQ DE SAO VICENTE",
+    "precision": "intersection",
+    "confirmedBy": "geosampa",
+    "at": [-46.66831, -23.52137]
+  },
+  {
+    "district": "Lapa",
+    "street": "AV MARQ DE SAO VICENTE",
+    "reference": "R JOSE GOMES FALCAO",
+    "precision": "intersection",
+    "confirmedBy": "geosampa",
+    "at": [-46.66126, -23.52244]
+  },
+  {
+    "district": "Lapa",
+    "street": "AV EMB MACEDO SOARES",
+    "reference": "PTE ATTILIO FONTANA",
+    "precision": "intersection",
+    "confirmedBy": "geosampa",
+    "at": [-46.72629, -23.51544]
+  },
+  {
+    "district": "Pinheiros",
+    "street": "AV STO AMARO",
+    "reference": "AV PROF VICENTE RAO",
+    "precision": "intersection",
+    "confirmedBy": "geosampa",
+    "at": [-46.68721, -23.62625]
+  },
+  {
+    "district": "Pinheiros",
+    "street": "AV DAS NACOES UNIDAS",
+    "reference": "R GUARARAPES (ITAIM BIBI)",
+    "precision": "intersection",
+    "confirmedBy": "geosampa",
+    "at": [-46.69546, -23.60233]
+  },
+  {
+    "district": "Mooca",
+    "street": "MARGINAL TIETE CBAS EXPRESSA",
+    "reference": "PTE DA VILA GUILHERME C W O BAUMGART",
+    "precision": "intersection",
+    "confirmedBy": "geosampa",
+    "at": [-46.61117, -23.52351]
+  },
+  {
+    "district": "São Miguel Paulista",
+    "street": "RUA FREGUESIA DE SÃO ROMÃO",
+    "reference": "RUA SERRA DO APODI e arredores",
+    "precision": "intersection",
+    "confirmedBy": "geosampa",
+    "at": [-46.40826, -23.48173]
+  },
+  {
+    "district": "São Miguel Paulista",
+    "street": "RUA ANTÔNIO DIAS MOURA",
+    "reference": "RUA SIMÃO RODRIGUES MOREIRA e arredores",
+    "precision": "intersection",
+    "confirmedBy": "geosampa",
+    "at": [-46.40594, -23.49131]
+  },
+  {
+    "district": "São Miguel Paulista",
+    "street": "RUA DOS MURURÉS",
+    "reference": "RUA DO PIAUÍ e arredores",
+    "precision": "intersection",
+    "confirmedBy": "openstreetmap.org",
+    "at": [-46.41804, -23.47562]
+  },
+  {
+    "district": "São Miguel Paulista",
+    "street": "RUA ANUJA",
+    "reference": "RUA SALSA PARRILHA e arredores",
+    "precision": "intersection",
+    "confirmedBy": "geosampa",
+    "at": [-46.40669, -23.48748]
+  },
+  {
+    "district": "Vila Mariana",
+    "street": "AV DR RICARDO JAFET",
+    "reference": "R VERGUEIRO",
+    "precision": "intersection",
+    "confirmedBy": "geosampa",
+    "at": [-46.62058, -23.59266]
+  },
+  {
+    "district": "Pirituba/Jaraguá",
+    "street": "RUA PRETA",
+    "reference": "ESTAÇÃO DE TREM DO PIQUERI",
+    "precision": "street",
+    "confirmedBy": "openstreetmap.org",
+    "along": [
+      [-46.71732, -23.50615],
+      [-46.7156, -23.50058],
+      [-46.71514, -23.50636]
+    ]
+  },
+  {
+    "district": "Cidade Tiradentes",
+    "street": "AV INACIO MONTEIRO",
+    "reference": null,
+    "precision": "street",
+    "confirmedBy": "geosampa",
+    "along": [
+      [-46.41591, -23.56459],
+      [-46.39313, -23.57437],
+      [-46.3802, -23.58839]
+    ]
+  },
+  {
+    "district": "Itaquera",
+    "street": "RUA DR FRANCISCO MUNHOZ FILHO",
+    "reference": "673B",
+    "precision": "street",
+    "confirmedBy": "geosampa",
+    "along": [
+      [-46.47557, -23.56384],
+      [-46.46729, -23.56137],
+      [-46.46362, -23.55131]
+    ]
+  },
+  {
+    "district": "Penha",
+    "street": "RUA DR LUIS AIRES",
+    "reference": "ALTURA DO N. 1908",
+    "precision": "street",
+    "confirmedBy": "geosampa",
+    "along": [
+      [-46.50144, -23.53163],
+      [-46.48905, -23.53591],
+      [-46.48236, -23.5428]
+    ]
+  },
+  {
+    "district": "Ipiranga",
+    "street": "R PRES BATISTA PEREIRA",
+    "reference": "10",
+    "precision": "street",
+    "confirmedBy": "geosampa",
+    "along": [
+      [-46.6079, -23.56853],
+      [-46.60763, -23.56823],
+      [-46.60519, -23.56721]
+    ]
+  },
+  {
+    "district": "Mooca",
+    "street": "R MARIA DOMITILA",
+    "reference": "3",
+    "precision": "street",
+    "confirmedBy": "geosampa",
+    "along": [
+      [-46.62642, -23.54655],
+      [-46.62492, -23.54586],
+      [-46.6223, -23.54474]
+    ]
+  },
+  {
+    "district": "São Miguel Paulista",
+    "street": "RUA VISTOSA MADRE DE DEUS",
+    "reference": "ALTURA DO N. 120 e arredores",
+    "precision": "street",
+    "confirmedBy": "geosampa",
+    "along": [
+      [-46.41007, -23.49364],
+      [-46.40991, -23.48926],
+      [-46.40979, -23.48541]
+    ]
+  },
+  {
+    "district": "Guaianases",
+    "street": "RUA PROFESSOR ALEXANDRE MONAT",
+    "reference": null,
+    "precision": "street",
+    "confirmedBy": "geosampa",
+    "along": [
+      [-46.41647, -23.54065],
+      [-46.41633, -23.54084],
+      [-46.41314, -23.54187]
+    ]
+  }
+]

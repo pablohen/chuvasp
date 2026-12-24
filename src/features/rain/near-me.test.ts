@@ -1,7 +1,8 @@
 import { describe, expect, it } from "bun:test";
 import { resolveNearMe } from "./near-me";
-import type { Station } from "./schemas";
+import type { Flood, Station } from "./schemas";
 
+const NOW = Date.parse("2026-12-22T21:00:00Z");
 const SE = { lat: -23.5503, lon: -46.6339 };
 /** Stations going north from Sé, about 1.1 km apart, listed farthest first. */
 const stations: Station[] = [7, 6, 5, 4, 3, 2, 1].map((n) => ({
@@ -17,6 +18,100 @@ const stations: Station[] = [7, 6, 5, 4, 3, 2, 1].map((n) => ({
   h6: 0,
   h24: 0,
 }));
+
+const flood = (id: string, place: Flood["place"], rest = {}): Flood => ({
+  id,
+  day: "2026-12-22",
+  zone: "Centro",
+  district: "Sé",
+  street: "R TESTE",
+  direction: null,
+  reference: null,
+  startsAt: "2026-12-22T20:00:00.000Z",
+  endsAt: null,
+  open: true,
+  passable: false,
+  place,
+  ...rest,
+});
+const point = (north: number): Flood["place"] => ({
+  precision: "intersection",
+  at: [SE.lon, SE.lat + north],
+});
+
+describe("floods near me", () => {
+  const near = (floods: Flood[]) => {
+    const result = resolveNearMe(SE, stations, floods, NOW);
+    if (result.kind !== "ok") throw new Error(result.text);
+    return result;
+  };
+
+  it("measures to the nearest point of a line, not to its ends", () => {
+    // Passes 0.01 degree north of Sé; its ends are 10 km away.
+    const lines: [number, number][][] = [
+      [
+        [SE.lon - 0.1, SE.lat + 0.01],
+        [SE.lon + 0.1, SE.lat + 0.01],
+      ],
+      [
+        [SE.lon, SE.lat + 0.2],
+        [SE.lon, SE.lat + 0.3],
+      ],
+    ];
+    const { floods } = near([
+      flood("point", point(0.02)),
+      flood("street", { precision: "street", lines }),
+    ]);
+    expect(floods.map((f) => f.flood.id)).toEqual(["street", "point"]);
+    expect(floods[0]?.km).toBeCloseTo(1.112, 2);
+    expect(floods[1]?.km).toBeCloseTo(2.224, 2);
+  });
+
+  it("skips floods with no place, but counts them", () => {
+    const result = near([
+      flood("none", { precision: "none" }),
+      flood("point", point(0.01)),
+    ]);
+    expect(result.floods.map((f) => f.flood.id)).toEqual(["point"]);
+    expect(result.unplaced).toBe(1);
+  });
+
+  it("lists 5, and ended ones never push out an active one", () => {
+    const endsAt = "2026-12-22T20:30:00.000Z";
+    const result = near([
+      flood("ended", point(0.001), { open: false, endsAt }),
+      flood("ended, no place", { precision: "none" }, { open: false, endsAt }),
+      ...[6, 5, 4, 3, 2, 1].map((n) => flood(String(n), point(n / 100))),
+    ]);
+    expect(result.floods.map((f) => f.flood.id)).toEqual([
+      "1",
+      "2",
+      "3",
+      "4",
+      "5",
+    ]);
+    expect(result.unplaced).toBe(0);
+    expect(result.more).toEqual({ active: 1, unknown: 0 });
+  });
+
+  it("puts the closest flood first, active or not, and counts what it leaves out", () => {
+    const open = { startsAt: "2026-12-21T20:00:00.000Z", day: "2026-12-21" };
+    const soon = "2026-12-22T21:30:00.000Z";
+    const result = near([
+      ...[1, 2, 3].map((n) => flood(`old ${n}`, point(n / 1000), open)),
+      ...[1, 2, 3].map((n) => flood(`new ${n}`, point(n / 10))),
+      flood("ends soon", point(0.05), { endsAt: soon }),
+    ]);
+    expect(result.floods.map((f) => f.flood.id)).toEqual([
+      "old 1",
+      "old 2",
+      "old 3",
+      "ends soon",
+      "new 1",
+    ]);
+    expect(result.more).toEqual({ active: 2, unknown: 0 });
+  });
+});
 
 describe("resolveNearMe", () => {
   it("lists the 5 nearest stations, closest first", () => {

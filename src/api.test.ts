@@ -6,6 +6,7 @@ import level24 from "./features/levels/fixtures/levels-24h.json";
 import rain1 from "./features/rain/fixtures/sibh-1h.json";
 import rain6 from "./features/rain/fixtures/sibh-6h.json";
 import rain24 from "./features/rain/fixtures/sibh-24h.json";
+import { NowResponseSchema } from "./features/rain/schemas";
 import { Route as Collect } from "./routes/api.collect";
 import { Route as Now } from "./routes/api.now";
 
@@ -16,6 +17,9 @@ const handler = (route: unknown, method: "GET" | "POST") =>
 
 const LEVELS: Record<string, unknown> = { 1: level1, 3: level3, 24: level24 };
 const RAIN: Record<string, unknown> = { 1: rain1, 6: rain6, 24: rain24 };
+const dryPage = await Bun.file(
+  new URL("./features/floods/fixtures/dry.html", import.meta.url),
+).text();
 const SECRET = "test-secret";
 const collect = (secret = SECRET) =>
   handler(
@@ -82,32 +86,65 @@ describe("API errors", () => {
         rain: { ok: false, stations: 0 },
         levels: { ok: false, stations: 0 },
         warnings: { inmet: { ok: false }, cemaden: { ok: false } },
+        floods: { ok: false, floods: 0, filled: 0 },
       });
     });
 
-    it("answers 200 when every source works", async () => {
+    /** What each source sends when it works. CGE's page is for a dry day. */
+    const working = (url: string) => {
       const stamp = new Date().toISOString();
       const atualizado = `${stamp.slice(8, 10)}-${stamp.slice(5, 7)}-${stamp.slice(0, 4)} ${stamp.slice(11, 19)} UTC`;
-      serve((url) => {
-        if (url.includes("inmet"))
-          return Response.json({ hoje: [], futuro: [] });
-        if (url.includes("cemaden"))
-          return Response.json({ alertas: [], atualizado });
-        const query = new URL(url).searchParams;
-        const hours = query.get("hours");
-        return Response.json(
-          query.get("station_type_id") === "1"
-            ? LEVELS[hours ?? ""]
-            : RAIN[hours ?? ""],
+      const query = new URL(url).searchParams;
+      if (url.includes("inmet")) return Response.json({ hoje: [], futuro: [] });
+      if (url.includes("cemaden"))
+        return Response.json({ alertas: [], atualizado });
+      if (url.includes("cgesp"))
+        return new Response(
+          dryPage.replace("15/07/2026", query.get("dataBusca") ?? ""),
         );
-      });
+      const hours = query.get("hours");
+      return Response.json(
+        query.get("station_type_id") === "1"
+          ? LEVELS[hours ?? ""]
+          : RAIN[hours ?? ""],
+      );
+    };
+
+    it("answers 200 when every source works", async () => {
+      serve(working);
       const res = await collect();
       expect(await res.json()).toMatchObject({
         rain: { ok: true },
         levels: { ok: true },
         warnings: { inmet: { ok: true }, cemaden: { ok: true } },
+        floods: { ok: true, floods: 0, filled: 6 },
       });
       expect(res.status).toBe(200);
+    });
+
+    it("answers 502 when only CGE fails, with the others stored", async () => {
+      serve((url) =>
+        url.includes("cgesp")
+          ? new Response("", { status: 500 })
+          : working(url),
+      );
+      const res = await collect();
+      expect(res.status).toBe(502);
+      expect(await res.json()).toMatchObject({
+        rain: { ok: true },
+        levels: { ok: true },
+        warnings: { inmet: { ok: true }, cemaden: { ok: true } },
+        floods: { ok: false, floods: 0, filled: 0 },
+      });
+      const stored = NowResponseSchema.parse(await (await now()).json());
+      expect(stored.snapshotAt).not.toBeNull();
+      expect(stored.stations).not.toBeEmpty();
+      expect(stored.levels?.status.failing).toBe(false);
+      expect(stored.warnings?.inmet.failing).toBe(false);
+      expect(stored.floods).toEqual({
+        status: { lastSuccessAt: null, failing: true },
+        items: [],
+      });
     });
 
     it("keeps the sources that work when another fails", async () => {

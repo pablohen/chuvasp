@@ -2,9 +2,11 @@
 
 Guidance for AI coding agents (and humans) working in this repository.
 
-ChuvaSP is a TanStack Start app on Bun that maps rain, river levels and official warnings in the São Paulo metro area. A Vercel Schedule calls `POST /api/collect` every 15 minutes, which stores one snapshot in MongoDB. The browser polls `GET /api/now` and does all the filtering.
+ChuvaSP is a TanStack Start app on Bun that maps rain, river levels, official warnings and flooded streets in the São Paulo metro area. A Vercel Schedule calls `POST /api/collect` every 15 minutes, which stores one snapshot in MongoDB. The browser polls `GET /api/now` and does all the filtering. `/floods` and `/floods/:day` read the flood history from `/api/floods`.
 
-[Design](docs/superpowers/specs/2026-12-22-chuvasp-design.md) · [plans](docs/superpowers/plans)
+Read before changing: [architecture](docs/architecture.md) (collection, database, APIs, map), [data sources](docs/data-sources.md) (what each source really sends), [operations](docs/operations.md) (settings, releases, failures). Keep them true in the same change.
+
+Background: [design](docs/superpowers/specs/2026-12-22-chuvasp-design.md) · [plans](docs/superpowers/plans)
 
 ## Commands
 
@@ -48,6 +50,18 @@ Before calling a change done, run the format check (`bun fmt --check`), lint, ty
 - "No warnings" may be said only when both INMET and Cemaden were read recently. One unreadable warning fails that source's whole read.
 - INMET and Cemaden times are Brasília time, except Cemaden's `atualizado`, which is UTC.
 
+### Floods
+
+- CGE's page is HTML. Its date, its district totals and its summary counts must all match what was parsed, or the read fails. Zero floods needs "Não há registros".
+- A day that was never read is unknown, never "no floods". Say "none today" only when today was read recently, and always next to the coverage sentence: only the city of São Paulo, only what CGE was told.
+- "Active" means that CGE says so, the last read of its day still lists it, it hasn't ended, and it began less than 24 hours ago. After that it is "sem horário de fim", and yesterday's stay listed until the end of today: a long flood must not vanish.
+- An uncertain place is `none`. A `street` place means "somewhere on this street", and must look approximate.
+- Never add a `place.precision` value or a required flood field: open tabs would reject all of `/api/now`.
+- Raise `PLACE_VERSION` when the matching rules or the street file change. Every past day is then read from CGE again, a few per run.
+- `bun scripts/build-streets.ts` and `bun scripts/build-flood-areas.ts` rebuild the generated files. Delete their files in `.cache/` first to get new data. Never import the 7 MB street file from browser code.
+- A run has 60 seconds. New requests must respect the cut-offs in `src/features/floods/collect.server.ts`.
+- Brasília days come from `src/features/floods/days.ts`, on the server and in pages.
+
 ## Tests
 
-Tests sit next to the code and use real SIBH responses, cut down, in `fixtures/`. Database tests use a throwaway database and are skipped without `MONGODB_TEST_URI`; CI always sets it.
+Tests sit next to the code and use real responses from the sources, some cut down, in `fixtures/`. Database tests use a throwaway database and are skipped without `MONGODB_TEST_URI`; CI always sets it.

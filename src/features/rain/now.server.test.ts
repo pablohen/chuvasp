@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import type { Db } from "mongodb";
+import type { FloodDayDoc, FloodDoc } from "~/features/floods/collect.server";
 import type { LevelDoc } from "~/features/levels/collect.server";
 import type { WarningDoc } from "~/features/warnings/collect.server";
 import { openTestDb } from "~/lib/test-db";
@@ -59,6 +60,7 @@ describe.skipIf(!process.env.MONGODB_TEST_URI)("buildNow", () => {
       sources: [{ id: "rain", lastSuccessAt: null, failing: false }],
       levels: { status: NEVER_READ, stations: [] },
       warnings: { inmet: NEVER_READ, cemaden: NEVER_READ, items: [] },
+      floods: { status: NEVER_READ, items: [] },
     });
   });
 
@@ -127,6 +129,37 @@ describe.skipIf(!process.env.MONGODB_TEST_URI)("buildNow", () => {
       expect.objectContaining({ id: "river", trend: "rising", changeCm: 12 }),
     ]);
     // Tabs opened before this reject any other id.
+    expect(now.sources.map((s) => s.id)).toEqual(["rain"]);
+  });
+
+  it("returns the day's floods", async () => {
+    const flood = (_id: string, lastSeenAt: Date): FloodDoc => ({
+      _id,
+      day: "2026-12-22",
+      zone: "Zona Norte",
+      district: "Casa Verde",
+      street: "AV NSRA DO O",
+      direction: null,
+      reference: null,
+      startsAt: daysAgo(0.1),
+      endsAt: null,
+      open: true,
+      passable: true,
+      place: { precision: "intersection", at: [-46.68, -23.5] },
+      lastSeenAt,
+    });
+    await db
+      .collection<FloodDoc>("floods")
+      .insertMany([flood("listed", NOW), flood("removed", daysAgo(0.1))]);
+    await db.collection<FloodDayDoc>("floodDays").insertOne({
+      _id: "2026-12-22",
+      readAt: NOW,
+      count: 1,
+      placeVersion: 1,
+      failedAt: null,
+    });
+    const now = NowResponseSchema.parse(await buildNow(db, NOW));
+    expect(now.floods?.items.map((f) => f.id)).toEqual(["listed"]);
     expect(now.sources.map((s) => s.id)).toEqual(["rain"]);
   });
 

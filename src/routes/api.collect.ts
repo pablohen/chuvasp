@@ -14,6 +14,8 @@ export const Route = createFileRoute("/api/collect")({
           await import("~/features/levels/collect.server");
         const { collectWarnings } =
           await import("~/features/warnings/collect.server");
+        const { collectFloods } =
+          await import("~/features/floods/collect.server");
         try {
           const db = await getDb();
           const now = new Date();
@@ -21,15 +23,20 @@ export const Route = createFileRoute("/api/collect")({
             collectRain(db, now),
             collectLevels(db, now),
             collectWarnings(db, now),
+            collectFloods(db, now),
           ] as const;
           // Each records its own source's failure and only throws when the
           // database fails; even then, let the others finish.
           await Promise.allSettled(runs);
-          const [rain, levels, warnings] = await Promise.all(runs);
+          const [rain, levels, warnings, floods] = await Promise.all(runs);
           const ok =
-            rain.ok && levels.ok && warnings.inmet.ok && warnings.cemaden.ok;
+            rain.ok &&
+            levels.ok &&
+            warnings.inmet.ok &&
+            warnings.cemaden.ok &&
+            floods.ok;
           return Response.json(
-            { rain, levels, warnings },
+            { rain, levels, warnings, floods },
             { status: ok ? 200 : 502 },
           );
         } catch (err) {

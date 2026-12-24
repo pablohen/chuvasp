@@ -1,11 +1,16 @@
-import { AppShell, Box, Center, Group, Loader, Text } from "@mantine/core";
+import { AppShell, Box, Center, Loader } from "@mantine/core";
 import { useInterval } from "@mantine/hooks";
-import { CloudRainIcon } from "@phosphor-icons/react";
 import { ClientOnly } from "@tanstack/react-router";
-import { lazy, Suspense, useMemo, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { floodBounds, groupFloods } from "~/features/floods/components/floods";
+import {
+  floodsProblem,
+  floodsProblemSpoken,
+  noFloodsText,
+} from "~/features/floods/text";
 import { SearchBox } from "~/features/search/components/SearchBox";
 import { warningPhase } from "~/features/warnings/active";
-import { ColorSchemeToggle } from "~/lib/color-scheme-toggle";
+import { AppHeader } from "~/lib/app-header";
 import { type Position, resolveNearMe } from "../near-me";
 import {
   cityBounds,
@@ -13,9 +18,9 @@ import {
   searchItems,
   stationPatch,
 } from "~/features/search/match";
-import type { LevelStation, RainSearch, Station } from "../schemas";
+import type { Flood, LevelStation, RainSearch, Station } from "../schemas";
 import { useNow } from "../use-now";
-import { rainOf, visibleStations } from "../view";
+import { rainNote, rainOf, visibleStations } from "../view";
 import type { RainWindow } from "../windows";
 import { MapBoundary } from "./MapNotice";
 import { NearMe } from "./NearMe";
@@ -31,6 +36,9 @@ const MAP_FALLBACK = (
 const MM = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 1 });
 const NO_STATIONS: Station[] = [];
 const NO_LEVELS: LevelStation[] = [];
+const NO_FLOODS: Flood[] = [];
+/** Close enough to read the names of the streets. */
+const FLOOD_ZOOM = 15;
 
 type Props = {
   search: RainSearch;
@@ -49,8 +57,16 @@ export function RainView({ search, onSearchChange }: Props) {
   const stations = useMemo(() => visibleStations(all, w), [all, w]);
   // An id that isn't a station (an old or edited link) selects nothing.
   const allLevels = data?.levels?.stations ?? NO_LEVELS;
-  const selectedLevel = allLevels.find((s) => s.id === search.station);
-  const selected = all.find((s) => s.id === search.station) ?? selectedLevel;
+  const floodItems = data?.floods?.items ?? NO_FLOODS;
+  const allFloods = useMemo(() => {
+    const { active, unknown, ended } = groupFloods(floodItems, nowMs);
+    return [...active, ...unknown, ...ended];
+  }, [floodItems, nowMs]);
+  const flood = allFloods.find((f) => f.id === search.flood);
+  // Choosing one lets go of the other; an edited link may have both.
+  const stationId = flood ? undefined : search.station;
+  const selectedLevel = allLevels.find((s) => s.id === stationId);
+  const selected = all.find((s) => s.id === stationId) ?? selectedLevel;
   // A link to a level station shows it even with the layer off.
   const levels = useMemo(
     () =>
@@ -65,8 +81,42 @@ export function RainView({ search, onSearchChange }: Props) {
   const [focus, setFocus] = useState<{
     bounds: [number, number, number, number];
     nonce: number;
+    maxZoom?: number;
   } | null>(null);
+  // A link to a flood shows it even with the layer off.
+  const floods = useMemo(
+    () => (search.floods === false ? (flood ? [flood] : NO_FLOODS) : allFloods),
+    [search.floods, flood, allFloods],
+  );
+  // The map goes to a flood when it is chosen, never because of a refresh.
+  const showFlood = (f: Flood | undefined) => {
+    const bounds = f && floodBounds(f);
+    if (bounds)
+      setFocus((old) => ({
+        bounds,
+        nonce: (old?.nonce ?? 0) + 1,
+        maxZoom: FLOOD_ZOOM,
+      }));
+  };
+  // Set by whoever wants the panel to scroll; any other choice clears it.
+  const [reveal, setReveal] = useState(
+    search.flood ? { id: search.flood, above: false } : null,
+  );
+  const selectFlood = (id: string | undefined, scroll?: { above: boolean }) => {
+    setReveal(id && scroll ? { id, ...scroll } : null);
+    showFlood(allFloods.find((f) => f.id === id));
+    onSearchChange({ flood: id, ...(id && { station: undefined }) });
+  };
+  // A link's flood, when the first response arrives. Deliberately only then: if
+  // a later one brings it, zooming would be a refresh moving the map.
+  const opened = useRef(false);
+  useEffect(() => {
+    if (!data || opened.current) return;
+    opened.current = true;
+    showFlood(flood);
+  });
   const pick = (item: SearchItem) => {
+    setReveal(null);
     if (item.kind === "city") {
       const bounds = cityBounds(item.code);
       if (bounds) setFocus((old) => ({ bounds, nonce: (old?.nonce ?? 0) + 1 }));
@@ -80,13 +130,17 @@ export function RainView({ search, onSearchChange }: Props) {
         nonce: (old?.nonce ?? 0) + 1,
       }));
     }
-    onSearchChange(stationPatch(item));
+    onSearchChange({ ...stationPatch(item), flood: undefined });
   };
+
+  const [areasFailed, setAreasFailed] = useState(false);
+  const [areasAttempt, setAreasAttempt] = useState(0);
 
   const [position, setPosition] = useState<
     (Position & { nonce: number }) | null
   >(null);
-  const nearMe = position && resolveNearMe(position, stations);
+  const nearMe =
+    position && resolveNearMe(position, stations, allFloods, nowMs);
   const nearby = nearMe?.kind === "ok";
   const visitor = useMemo(
     () => (nearby && position && "lat" in position ? position : null),
@@ -97,24 +151,15 @@ export function RainView({ search, onSearchChange }: Props) {
     const mm = rainOf(s, w);
     return mm === null ? "sem dados" : `${MM.format(mm)} mm`;
   };
-  const select = (id: string | undefined) => onSearchChange({ station: id });
+  const select = (id: string | undefined, scroll?: { above: boolean }) => {
+    setReveal(id && scroll ? { id, ...scroll } : null);
+    onSearchChange({ station: id, ...(id && { flood: undefined }) });
+  };
+  const nearButton = useRef<HTMLButtonElement>(null);
 
   return (
     <AppShell header={{ height: 56 }} padding={0}>
-      <AppShell.Header>
-        <Group h="100%" px="md" justify="space-between">
-          <Group gap={8}>
-            <CloudRainIcon
-              size={26}
-              weight="duotone"
-              color="var(--mantine-primary-color-filled)"
-              aria-hidden
-            />
-            <Text fw={700}>ChuvaSP</Text>
-          </Group>
-          <ColorSchemeToggle />
-        </Group>
-      </AppShell.Header>
+      <AppHeader />
       <AppShell.Main>
         <Box
           pos="relative"
@@ -129,8 +174,15 @@ export function RainView({ search, onSearchChange }: Props) {
                   window={w}
                   levels={levels}
                   selected={selected}
-                  onSelect={select}
+                  onSelect={(id) => select(id)}
+                  floods={floods}
+                  selectedFlood={flood?.id}
+                  onSelectFlood={(id) => selectFlood(id, { above: nearby })}
+                  nowMs={nowMs}
                   warning={warning}
+                  areas={search.areas ?? false}
+                  areasAttempt={areasAttempt}
+                  onAreasFailed={setAreasFailed}
                   focus={focus}
                   visitor={visitor}
                 />
@@ -150,25 +202,60 @@ export function RainView({ search, onSearchChange }: Props) {
             }
             valueOf={valueOf}
             selected={selected}
-            onSelect={select}
+            onSelect={(id) => select(id)}
             search={<SearchBox items={items} onPick={pick} />}
             showLevels={search.levels ?? false}
             onShowLevels={(on) =>
               onSearchChange({ levels: on ? true : undefined })
             }
+            showAreas={search.areas ?? false}
+            onShowAreas={(on) =>
+              onSearchChange({ areas: on ? true : undefined })
+            }
+            areasFailed={areasFailed}
+            onRetryAreas={() => setAreasAttempt((n) => n + 1)}
             warning={warning?.id}
             onWarning={(id) => onSearchChange({ warning: id })}
-            nearMe={
+            showFloods={search.floods !== false}
+            onShowFloods={(on) =>
+              onSearchChange({ floods: on ? undefined : false })
+            }
+            flood={flood?.id}
+            onFlood={(id) => selectFlood(id)}
+            onReleaseFlood={() => {
+              // Its row goes away, and would take the focus with it.
+              nearButton.current?.focus();
+              selectFlood(undefined);
+            }}
+            reveal={reveal}
+            nearOpen={nearby}
+            chosenFlood={flood}
+            nearMe={(above) => (
               <NearMe
+                above={above}
+                buttonRef={nearButton}
+                window={w}
+                rainNote={data ? rainNote(data, refreshFailed, nowMs) : null}
+                onClose={() => setPosition(null)}
                 result={nearMe}
                 onPosition={(p) =>
                   setPosition((old) => ({ ...p, nonce: (old?.nonce ?? 0) + 1 }))
                 }
                 valueOf={valueOf}
                 selected={selected?.id}
-                onSelect={select}
+                onSelect={(id) => select(id, { above: true })}
+                nowMs={nowMs}
+                floodTexts={
+                  data?.floods && {
+                    problem: floodsProblem(data.floods.status, nowMs),
+                    spoken: floodsProblemSpoken(data.floods.status, nowMs),
+                    none: noFloodsText(data.floods.status, allFloods, nowMs),
+                  }
+                }
+                selectedFlood={flood?.id}
+                onSelectFlood={(id) => selectFlood(id, { above: true })}
               />
-            }
+            )}
           />
         </Box>
       </AppShell.Main>

@@ -1,6 +1,6 @@
 # ChuvaSP
 
-Live map of rain, river levels and official warnings in the São Paulo metro area. Measurements come from the automatic stations published by SIBH (SP Águas), and warnings from INMET and Cemaden. A sibling of FocosBR, which does the same for fire hotspots.
+Live map of rain, river levels, official warnings and flooded streets in the São Paulo metro area. Measurements come from the automatic stations published by SIBH (SP Águas), warnings from INMET and Cemaden, and flooded streets from CGE, the city's emergency centre. A sibling of FocosBR, which does the same for fire hotspots.
 
 Built with TanStack Start, Mantine, MapLibre GL and MongoDB, on Bun.
 
@@ -10,18 +10,39 @@ Built with TanStack Start, Mantine, MapLibre GL and MongoDB, on Bun.
 - Where it rained most, and the stations nearest to you. Your location never leaves the browser.
 - Whether about 220 river stations are rising, steady or falling. The app never judges flood risk.
 - INMET and Cemaden warnings about rain, floods and landslides. INMET warnings about heat, cold, frost and dry air are left out.
+- Flooded streets reported by CGE in the city of São Paulo: which are still active, which can't be crossed, and when they ended.
+- The flood history since 1 January 2025, day by day, with the streets reported most often.
+- An optional layer with the city's estimate of what a once-in-100-years rain would flood.
 - A station's last 24 hours.
 - A search for stations, rivers and cities, which also stays in the browser.
 - Stations that sent nothing, drawn differently from stations that measured no rain.
 - How old the data is, and whether the last collection failed.
 
-Flooded streets are planned: see the [design](docs/superpowers/specs/2026-12-22-chuvasp-design.md).
+## Data licences
+
+Flooded streets are found with street names and shapes © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright). `src/features/floods/streets.generated.js` is a database derived from theirs, available under the [ODbL](https://opendatacommons.org/licenses/odbl/1-0/). `bun scripts/build-streets.ts` rebuilds it.
+
+Two other sets of files are adapted from [GeoSampa](https://geosampa.prefeitura.sp.gov.br/), of the city of São Paulo, which [publishes its data](https://prefeitura.sp.gov.br/web/licenciamento/w/licen%C3%A7a-para-uso-de-dados-do-geosampa) under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). They are available under the same licence:
+
+- `public/flood-areas/*.png`: the estimated flood areas, painted into images. `bun scripts/build-flood-areas.ts` rebuilds them from the pages kept in `.cache/flood-areas`; delete that folder to fetch the areas again, which takes 22 slow requests.
+- `src/features/floods/subprefectures.json`: the borders of the subprefectures, simplified. `bun scripts/build-streets.ts` rebuilds it too, from `.cache/subprefectures.json`.
 
 ## Limits
 
 - Readings are automatic and unvalidated. This is not an emergency service: in Brazil, call Defesa Civil at 199.
-- The sources' APIs are undocumented and can change without notice.
+- Flooded streets cover only the city of São Paulo, and only what CGE was told. A street that isn't listed may be flooded too.
+- CGE gives street names, not coordinates. Some floods appear as a line along the street, and some only in the list.
+- The estimated flood areas cover only the river basins studied so far. They don't show where it is flooded now.
+- The flood history fills itself in after the first deploy, over about 30 hours.
+- The sources' APIs and pages are undocumented and can change without notice.
 - Data is collected every 15 minutes, so the map can lag a sudden storm.
+
+## Documentation
+
+- [Architecture](docs/architecture.md): how data gets from the sources to the map.
+- [Data sources](docs/data-sources.md): what each source sends, and its traps.
+- [Operations](docs/operations.md): settings, releases and what to do when a source fails.
+- [AGENTS.md](AGENTS.md): commands and rules for changing the code.
 
 ## Run it
 

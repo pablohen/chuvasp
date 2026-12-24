@@ -1,0 +1,178 @@
+import { describe, expect, it } from "bun:test";
+import { MantineProvider } from "@mantine/core";
+import type { ComponentProps } from "react";
+import type { Flood, Warning } from "../schemas";
+import { renderToStaticMarkup } from "react-dom/server";
+import { RainPanel } from "./RainPanel";
+
+const at = "2026-12-22T21:00:00.000Z";
+type Areas = Pick<
+  ComponentProps<typeof RainPanel>,
+  "showAreas" | "areasFailed" | "nearOpen" | "chosenFlood" | "data" | "error"
+>;
+const render = (props: Partial<Areas> = {}) =>
+  renderToStaticMarkup(
+    <MantineProvider>
+      <RainPanel
+        data={{
+          generatedAt: at,
+          snapshotAt: at,
+          stations: [],
+          sources: [],
+          floods: { status: { lastSuccessAt: at, failing: false }, items: [] },
+        }}
+        error={null}
+        refreshFailed={false}
+        loading={false}
+        onRetry={() => {}}
+        nowMs={Date.parse(at)}
+        window={1}
+        onWindowChange={() => {}}
+        valueOf={() => ""}
+        selected={undefined}
+        onSelect={() => {}}
+        nearMe={(above) => (
+          <>
+            <i>PERTO</i>
+            {above}
+            <i>RESULTADOS</i>
+          </>
+        )}
+        nearOpen={false}
+        chosenFlood={undefined}
+        search={<i>BUSCA</i>}
+        showLevels={false}
+        onShowLevels={() => {}}
+        showAreas={false}
+        onShowAreas={() => {}}
+        areasFailed={false}
+        onRetryAreas={() => {}}
+        warning={undefined}
+        onWarning={() => {}}
+        showFloods
+        onShowFloods={() => {}}
+        flood={undefined}
+        onFlood={() => {}}
+        onReleaseFlood={() => {}}
+        reveal={null}
+        {...props}
+      />
+    </MantineProvider>,
+  );
+
+const ok = { lastSuccessAt: at, failing: false };
+const warning: Warning = {
+  id: "inmet:1",
+  source: "inmet",
+  event: "Tempestade",
+  severity: 2,
+  severityLabel: "Perigo",
+  cities: ["3550308"],
+  startsAt: null,
+  endsAt: null,
+  firstSeenAt: at,
+  risks: [],
+};
+const withWarnings = (items: Warning[], inmet = ok) => ({
+  generatedAt: at,
+  snapshotAt: at,
+  stations: [],
+  sources: [],
+  warnings: { inmet, cemaden: ok, items },
+});
+
+describe("RainPanel", () => {
+  it("leads to the warnings from above what is near", () => {
+    const html = render({ nearOpen: true, data: withWarnings([warning]) });
+    const line = html.indexOf("1 aviso oficial em vigor");
+    expect(line).toBeGreaterThan(-1);
+    expect(line).toBeLessThan(html.indexOf("RESULTADOS"));
+    // Right above the section itself, there is nothing to lead to.
+    expect(render({ data: withWarnings([warning]) })).not.toContain(
+      "aviso oficial em vigor",
+    );
+  });
+
+  it("says there that the warnings couldn't be read", () => {
+    const failing = { ...ok, failing: true };
+    const html = render({ nearOpen: true, data: withWarnings([], failing) });
+    const line = html.indexOf(
+      "Não foi possível consultar todos os avisos oficiais.",
+    );
+    expect(line).toBeGreaterThan(-1);
+    expect(line).toBeLessThan(html.indexOf("RESULTADOS"));
+    expect(html).not.toContain("Nenhum aviso");
+  });
+
+  it("shows the chosen flood above what is near", () => {
+    const chosenFlood: Flood = {
+      id: "f",
+      day: "2026-12-22",
+      zone: "Centro",
+      district: "Sé",
+      street: "R ESCOLHIDA",
+      direction: null,
+      reference: null,
+      startsAt: at,
+      endsAt: null,
+      open: true,
+      passable: false,
+      place: { precision: "intersection", at: [-46.63, -23.55] },
+    };
+    const html = render({ nearOpen: true, chosenFlood });
+    expect(html.indexOf("R ESCOLHIDA")).toBeGreaterThan(-1);
+    expect(html.indexOf("R ESCOLHIDA")).toBeLessThan(
+      html.indexOf("RESULTADOS"),
+    );
+    // The list below shows it already.
+    expect(render({ chosenFlood })).not.toContain("R ESCOLHIDA");
+  });
+
+  it("offers what is near right after the search", () => {
+    const html = render();
+    const order = ["BUSCA", "PERTO", "Alagamentos"].map((t) => html.indexOf(t));
+    expect(order).toEqual(order.toSorted((a, b) => a - b));
+    expect(order).not.toContain(-1);
+  });
+
+  it("says what the estimated areas are, and aren't, while they show", () => {
+    const LABEL = "Áreas de inundação estimadas";
+    const NOTE =
+      "Estimativa da Prefeitura para uma chuva que ocorre, em média, uma vez a cada 100 anos. Não mostra onde está alagado agora, e fora dela também pode alagar. Só nas bacias já estudadas pela Prefeitura.";
+    expect(render()).toContain(LABEL);
+    expect(render()).not.toContain("Estimativa da Prefeitura");
+    expect(render({ showAreas: true })).toContain(NOTE);
+  });
+
+  it("keeps the areas' switch and note without readings", () => {
+    const empty = {
+      generatedAt: at,
+      snapshotAt: null,
+      stations: [],
+      sources: [],
+    };
+    for (const props of [
+      { data: undefined, error: new Error("HTTP 500") },
+      { data: undefined },
+      { data: empty },
+    ]) {
+      const off = render(props);
+      expect(off).toContain("Áreas de inundação estimadas");
+      expect(off).not.toContain("Estimativa da Prefeitura");
+      const on = render({ ...props, showAreas: true, areasFailed: true });
+      expect(on).toContain("Estimativa da Prefeitura");
+      expect(on).toContain("Só nas bacias já estudadas pela Prefeitura.");
+      expect(on).toContain("Carregar as áreas de novo");
+    }
+  });
+
+  it("says when an image of them failed, only while they show", () => {
+    const FAILED =
+      "Parte das áreas estimadas não carregou: o mapa está incompleto.";
+    expect(render({ showAreas: true })).not.toContain(FAILED);
+    expect(render({ areasFailed: true })).not.toContain(FAILED);
+    const html = render({ showAreas: true, areasFailed: true });
+    expect(html).toContain(FAILED);
+    expect(html).toContain("Carregar as áreas de novo");
+  });
+});

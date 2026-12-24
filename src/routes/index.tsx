@@ -15,7 +15,12 @@ function MapPage() {
     <RainView
       search={search}
       onSearchChange={(patch) =>
-        navigate({ search: (s) => ({ ...s, ...patch }), replace: true })
+        navigate({
+          search: (s) => ({ ...s, ...patch }),
+          replace: true,
+          // Or the router puts the panel's scroll back where it was.
+          resetScroll: false,
+        })
       }
     />
   );

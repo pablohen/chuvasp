@@ -1,27 +1,19 @@
 import "@fontsource/inter/400.css";
 import "@fontsource/inter/600.css";
 import "@fontsource/inter/700.css";
-import {
-  Anchor,
-  Container,
-  MantineProvider,
-  mantineHtmlProps,
-  Stack,
-  Text,
-  Title,
-} from "@mantine/core";
+import { MantineProvider, mantineHtmlProps } from "@mantine/core";
 import mantineCss from "@mantine/core/styles.css?url";
 import nprogressCss from "@mantine/nprogress/styles.css?url";
 import { QueryClientProvider } from "@tanstack/react-query";
 import {
   createRootRoute,
   HeadContent,
-  Link,
   Outlet,
   ScriptOnce,
   Scripts,
 } from "@tanstack/react-router";
 import { type ReactNode, useState } from "react";
+import { NotFound } from "~/lib/not-found";
 import { createQueryClient } from "~/lib/query-client";
 import { RouteProgress } from "~/lib/route-progress";
 import appCss from "~/styles/app.css?url";
@@ -63,26 +55,6 @@ export const Route = createRootRoute({
   component: RootComponent,
   notFoundComponent: NotFound,
 });
-
-function NotFound() {
-  return (
-    <Container size="sm" py="xl">
-      {/* React hoists this into <head>, over the home page's title. */}
-      <title>Página não encontrada · ChuvaSP</title>
-      <Stack align="center" gap="xs">
-        <Title order={1} size="h2">
-          Página não encontrada
-        </Title>
-        <Text c="dimmed" ta="center">
-          O endereço pode estar errado.
-        </Text>
-        <Anchor renderRoot={(props) => <Link {...props} to="/" />}>
-          Voltar ao mapa
-        </Anchor>
-      </Stack>
-    </Container>
-  );
-}
 
 function RootComponent() {
   const [queryClient] = useState(createQueryClient);
