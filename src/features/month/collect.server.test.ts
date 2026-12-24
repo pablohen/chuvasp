@@ -22,24 +22,48 @@ const withInmet = (mm: number) => ({
   ),
 });
 
+/** The window starting `i` quarters into the day, cut from the fixtures. */
+const quarter = (i: number) => ({
+  measurements: long.measurements.map((m) => {
+    const since = Number(
+      short.measurements.find(
+        (other) => other.station_prefix_id === m.station_prefix_id,
+      )?.qtd ?? 0,
+    );
+    const qtd = since + Math.round(((Number(m.qtd) - since) * (4 - i)) / 4);
+    return { ...m, qtd: String(qtd) };
+  }),
+});
+
 /**
- * Answers the four windows of `day` asked at `now`: INMET's pair, 3 hours
- * longer, has 7 mm at "174" instead of 0. Records the hours asked.
+ * Answers the windows of `day` asked at `now`: INMET's pair, 3 hours longer,
+ * has 7 mm at "174" instead of 0. Records the hours asked.
  */
 function sibh(day: string, now: Date, asked: number[] = []): typeof fetch {
   const usual = dayWindows(day, now);
   const late = dayWindows(day, now, true);
-  const bodies = new Map<number, unknown>([
-    [usual.long, long],
-    [usual.short, short],
-    [late.long, withInmet(7)],
-    [late.short, short],
+  const bodies = new Map<number | undefined, unknown>([
+    ...[long, quarter(1), quarter(2), quarter(3), short].map(
+      (body, i) => [usual[i], body] as const,
+    ),
+    [late[0], withInmet(7)],
+    [late[1], short],
   ]);
   return (async (url: string) => {
     const hours = Number(new URL(url).searchParams.get("hours"));
     asked.push(hours);
     const body = bodies.get(hours);
     return body ? Response.json(body) : new Response("", { status: 500 });
+  }) as unknown as typeof fetch;
+}
+
+/** `sibh` for yesterday, with the window of `hours` always failing. */
+function failing(hours: number | undefined, asked: number[] = []) {
+  const good = sibh(YESTERDAY, AT);
+  return (async (url: string) => {
+    const window = Number(new URL(url).searchParams.get("hours"));
+    asked.push(window);
+    return window === hours ? new Response("", { status: 500 }) : good(url);
   }) as unknown as typeof fetch;
 }
 
@@ -93,7 +117,7 @@ describe.skipIf(!process.env.MONGODB_TEST_URI)("collectRainDays", () => {
       ok: true,
       day: YESTERDAY,
     });
-    expect(asked).toHaveLength(4);
+    expect(asked).toHaveLength(7);
     expect(await days()).toEqual([
       {
         _id: YESTERDAY,
@@ -138,21 +162,71 @@ describe.skipIf(!process.env.MONGODB_TEST_URI)("collectRainDays", () => {
     expect(asked).toEqual([]);
   });
 
-  it("stores nothing when a window fails, and tries again", async () => {
-    const { short: failing } = dayWindows(YESTERDAY, AT, true);
+  it.each([
+    ["the day's start", false, 0],
+    ["its noon", false, 2],
+    ["INMET's end", true, 1],
+  ])(
+    "stores nothing when the window at %s fails, and tries again",
+    async (_, early, i) => {
+      const hours = dayWindows(YESTERDAY, AT, early)[i];
+      expect(await collectRainDays(db, AT, failing(hours))).toEqual({
+        ok: false,
+        day: YESTERDAY,
+      });
+      expect(await days()).toEqual([]);
+      expect(await months()).toEqual([]);
+      expect((await collectRainDays(db, AT, sibh(YESTERDAY, AT))).ok).toBe(
+        true,
+      );
+      expect(await days()).toHaveLength(1);
+    },
+  );
+
+  it("asks for no more windows once one has failed", async () => {
+    const asked: number[] = [];
+    await collectRainDays(db, AT, failing(dayWindows(YESTERDAY, AT)[0], asked));
+    // Those already asked beside it and its retry, never all 7.
+    expect(asked.length).toBeLessThan(7);
+  });
+
+  it("asks for at most 2 windows at a time", async () => {
     const good = sibh(YESTERDAY, AT);
-    const bad = (async (url: string) =>
-      Number(new URL(url).searchParams.get("hours")) === failing
-        ? new Response("", { status: 500 })
-        : good(url)) as unknown as typeof fetch;
-    expect(await collectRainDays(db, AT, bad)).toEqual({
-      ok: false,
-      day: YESTERDAY,
-    });
+    let active = 0;
+    let peak = 0;
+    const slow = (async (url: string) => {
+      peak = Math.max(peak, ++active);
+      await Bun.sleep(5);
+      active--;
+      return good(url);
+    }) as unknown as typeof fetch;
+    expect((await collectRainDays(db, AT, slow)).ok).toBe(true);
+    expect(peak).toBe(2);
+  });
+
+  it("starts no request after 25 seconds", async () => {
+    const real = performance.now.bind(performance);
+    let skipped = 0;
+    const clock = spyOn(performance, "now").mockImplementation(
+      () => real() + skipped,
+    );
+    const asked: number[] = [];
+    const good = sibh(YESTERDAY, AT, asked);
+    const slow = (async (url: string) => {
+      skipped += 10_000;
+      return good(url);
+    }) as unknown as typeof fetch;
+    const result = await collectRainDays(db, AT, slow);
+    clock.mockRestore();
+    expect(result).toEqual({ ok: false, day: YESTERDAY });
+    expect(asked).toHaveLength(3);
     expect(await days()).toEqual([]);
-    expect(await months()).toEqual([]);
-    expect((await collectRainDays(db, AT, good)).ok).toBe(true);
-    expect(await days()).toHaveLength(1);
+  });
+
+  it("leaves out an INMET station it doesn't know yet", async () => {
+    await db.collection<StationDoc>("stations").deleteOne({ _id: "174" });
+    await collectRainDays(db, AT, sibh(YESTERDAY, AT));
+    expect((await days())[0]?.readings.map((r) => r.id)).toEqual(["3", "851"]);
   });
 
   it("fails rather than store a day without a trustworthy total", async () => {

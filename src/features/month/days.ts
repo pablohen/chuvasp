@@ -7,16 +7,21 @@ export type DayTotal = { id: string; mm: number };
 
 const MARGIN_HOURS = 2 / 60;
 
-/** Hours from now back to the day's start and end, plus 2 minutes of margin. */
-export function dayWindows(
-  day: string,
-  now: Date,
-  early = false,
-): { long: number; short: number } {
+const QUARTER_HOURS = 6;
+/** The four quarters' starts and the day's end, in hours from its start. */
+const QUARTERS = [0, 1, 2, 3, 4].map((i) => i * QUARTER_HOURS);
+
+/**
+ * Hours from now back to each window's start, plus 2 minutes of margin, from
+ * the day's start to its end. INMET's stations (`early`) need only those two:
+ * they send 24 readings a day, so the count says enough.
+ */
+export function dayWindows(day: string, now: Date, early = false): number[] {
   const start = Date.parse(`${day}T00:00:00-03:00`);
   const extra = MARGIN_HOURS + (early ? INMET_EARLY_HOURS : 0);
-  const since = (at: number) => (now.getTime() - at) / HOUR_MS + extra;
-  return { long: since(start), short: since(start + DAY_MS) };
+  return (early ? [0, DAY_MS / HOUR_MS] : QUARTERS).map(
+    (hour) => (now.getTime() - start) / HOUR_MS - hour + extra,
+  );
 }
 
 const DaySchema = StationSchema.extend({
@@ -27,22 +32,41 @@ const DaySchema = StationSchema.extend({
 
 /** Fewer readings than this and the station was silent for part of the day. */
 const MIN_READINGS = 20;
+/**
+ * Stations said to report more than hourly must have this share of their
+ * readings. Longer gaps aren't trusted: they are often wrong.
+ */
+const MIN_SHARE = 0.8;
+const MIN_PER_QUARTER = 3;
 /** Above these the gauge is broken, as in `parseRain`. */
 const MAX_READING_MM = 200;
 const MAX_DAY_MM = 700;
 
-/** The stations with a trustworthy total for the day; the others are absent. */
-export function parseDay(long: unknown, short: unknown): DayTotal[] {
+/**
+ * The stations with a trustworthy total for the day; the others are absent.
+ * `windows` go from the day's start to its end; with more than those two, a
+ * station must also be heard between each pair.
+ */
+export function parseDay(windows: unknown[]): DayTotal[] {
   // `readWindow` uses the hours only to label its errors.
-  const since = readWindow(long, 24, DaySchema);
-  const after = readWindow(short, 24, DaySchema);
-  return [...since].flatMap(([id, l]) => {
-    const s = after.get(id);
-    if (l.qtd - (s?.qtd ?? 0) < MIN_READINGS) return [];
-    if (l.min_value < 0 || (s && s.min_value < 0)) return [];
-    if (l.max_value > MAX_READING_MM) return [];
+  const read = windows.map((window) => readWindow(window, 24, DaySchema));
+  return [...read[0]!].flatMap(([id, first]) => {
+    const seen = read.map((window) => window.get(id));
+    const counts = seen.map((s) => s?.qtd ?? 0);
+    const readings = first.qtd - counts.at(-1)!;
+    const gap = first.measurement_gap;
+    if (readings < MIN_READINGS) return [];
+    if (gap < 60 && readings < (MIN_SHARE * 24 * 60) / gap) return [];
+    if (
+      windows.length > 2 &&
+      counts.slice(1).some((next, i) => counts[i]! - next < MIN_PER_QUARTER)
+    )
+      return [];
+    if (seen.some((s) => s && s.min_value < 0)) return [];
+    if (first.max_value > MAX_READING_MM) return [];
     // Adding 0 turns the −0 of float noise into 0.
-    const mm = Math.round((l.value - (s?.value ?? 0)) * 10) / 10 + 0;
+    const mm =
+      Math.round((first.value - (seen.at(-1)?.value ?? 0)) * 10) / 10 + 0;
     return mm < 0 || mm > MAX_DAY_MM ? [] : [{ id, mm }];
   });
 }

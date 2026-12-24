@@ -3,9 +3,9 @@ import { addUp, type DayTotal, dayWindows, parseDay } from "./days";
 import long from "./fixtures/sibh-long.json";
 import short from "./fixtures/sibh-short.json";
 
-type Fields = Partial<Record<"value" | "min_value" | "max_value", number>> & {
-  qtd?: string;
-};
+type Fields = Partial<
+  Record<"value" | "min_value" | "max_value" | "measurement_gap", number>
+> & { qtd?: string };
 const BASE = long.measurements[0] as (typeof long.measurements)[number];
 
 /** A window with station "3" reporting these fields. */
@@ -13,20 +13,41 @@ const window = (fields: Fields) => ({
   measurements: [{ ...BASE, ...fields }],
 });
 const total = (a: Fields, b: Fields) =>
-  parseDay(
+  parseDay([
     window({ value: 30, qtd: "156", min_value: 0, max_value: 2, ...a }),
     window({ value: 5, qtd: "12", min_value: 0, max_value: 2, ...b }),
+  ]);
+
+/**
+ * The day's five windows, for a station with these readings in each quarter of
+ * the day and 12 since. `fields` changes the window at the day's noon.
+ */
+const quarters = (gap: number, readings: number[], noon: Fields = {}) =>
+  parseDay(
+    [0, 1, 2, 3, 4].map((i) =>
+      window({
+        value: i === 4 ? 5 : 30,
+        qtd: String(readings.slice(i).reduce((a, b) => a + b, 12)),
+        min_value: 0,
+        max_value: 2,
+        measurement_gap: gap,
+        ...(i === 2 && noon),
+      }),
+    ),
   );
 
 describe("dayWindows", () => {
-  it("covers exactly one Brasília day", () => {
-    const now = new Date("2026-12-25T05:00:00Z"); // 02:00
-    const { long, short } = dayWindows("2026-12-24", now);
-    expect(long).toBeCloseTo(26 + 2 / 60, 5);
-    expect(short).toBeCloseTo(2 + 2 / 60, 5);
-    const early = dayWindows("2026-12-24", now, true);
-    expect(early.long).toBeCloseTo(29 + 2 / 60, 5);
-    expect(early.short).toBeCloseTo(5 + 2 / 60, 5);
+  const hours = (early?: boolean) =>
+    dayWindows("2026-12-24", new Date("2026-12-25T05:00:00Z"), early).map(
+      (h) => Math.round((h - 2 / 60) * 1e6) / 1e6,
+    ); // 02:00
+
+  it("starts a window at each quarter of the Brasília day", () => {
+    expect(hours()).toEqual([26, 20, 14, 8, 2]);
+  });
+
+  it("covers INMET's day with two windows, 3 hours longer", () => {
+    expect(hours(true)).toEqual([29, 5]);
   });
 });
 
@@ -36,7 +57,7 @@ describe("parseDay", () => {
   });
 
   it("reads real windows, leaving out a station with few readings", () => {
-    expect(parseDay(long, short)).toEqual([
+    expect(parseDay([long, short])).toEqual([
       { id: "3", mm: 3.2 },
       { id: "851", mm: 4 },
       { id: "174", mm: 0 },
@@ -47,7 +68,7 @@ describe("parseDay", () => {
     const other = window({ value: 5 });
     (other.measurements[0] as typeof BASE).station_prefix_id = "851";
     expect(
-      parseDay(window({ value: 30, qtd: "156", max_value: 2 }), other),
+      parseDay([window({ value: 30, qtd: "156", max_value: 2 }), other]),
     ).toEqual([{ id: "3", mm: 30 }]);
   });
 
@@ -70,13 +91,37 @@ describe("parseDay", () => {
     expect(total(a, b)).toEqual([]);
   });
 
-  it("keeps a station with exactly 20 readings", () => {
-    expect(total({ qtd: "32" }, {})).toHaveLength(1);
+  it("keeps an hourly station with exactly 20 readings", () => {
+    expect(total({ qtd: "32", measurement_gap: 60 }, {})).toHaveLength(1);
+  });
+
+  it("subtracts the last of five windows from the first", () => {
+    expect(quarters(10, [36, 36, 36, 36])).toEqual([{ id: "3", mm: 25 }]);
+  });
+
+  it.each([
+    ["an hourly station missing 3 hours at the day's end", 60, [6, 6, 6, 3]],
+    ["a 10-minute station with 120 readings", 10, [30, 30, 30, 30]],
+    ["a station said to report daily that has 144", 1440, [36, 36, 36, 36]],
+  ])("keeps %s", (_, gap, readings) => {
+    expect(quarters(gap, readings)).toHaveLength(1);
+  });
+
+  it.each([
+    ["an hourly station silent for a quarter", 60, [10, 10, 0, 10]],
+    ["a station with 2 readings in a quarter", 60, [10, 10, 10, 2]],
+    ["a 10-minute station with 100 readings", 10, [25, 25, 25, 25]],
+  ])("leaves out %s", (_, gap, readings) => {
+    expect(quarters(gap, readings)).toEqual([]);
+  });
+
+  it("leaves out a station with a negative reading in a middle window", () => {
+    expect(quarters(10, [36, 36, 36, 36], { min_value: -1 })).toEqual([]);
   });
 
   it("throws on a strange response", () => {
-    expect(() => parseDay({}, short)).toThrow();
-    expect(() => parseDay(long, {})).toThrow();
+    expect(() => parseDay([{}, short])).toThrow();
+    expect(() => parseDay([long, {}, short])).toThrow();
   });
 });
 

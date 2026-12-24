@@ -2,7 +2,7 @@ import type { Db } from "mongodb";
 import { fetchJson } from "~/lib/fetch-json.server";
 import { DAY_MS, dayOf, HOUR_MS } from "../floods/days";
 import type { StationDoc } from "../rain/collect.server";
-import { rainUrl } from "../rain/sibh";
+import { rainUrl, readWindow, StationSchema } from "../rain/sibh";
 import {
   addUp,
   type DayTotal,
@@ -28,6 +28,8 @@ export type RainMonthDoc = {
 const READ_FROM_HOUR = 2;
 /** The longest window SIBH serves. */
 const MAX_HOURS = 72;
+/** How far into a run the last request may start, as for CGE's pages. */
+const LAST_REQUEST_MS = 25_000;
 
 /** The newest day still to read that SIBH's windows reach, if any. */
 async function missingDay(db: Db, now: Date): Promise<string | null> {
@@ -36,30 +38,62 @@ async function missingDay(db: Db, now: Date): Promise<string | null> {
   const days = db.collection<RainDayDoc>("rainDays");
   for (const ago of [1, 2]) {
     const day = dayOf(now.getTime() - ago * DAY_MS);
-    if (dayWindows(day, now, true).long > MAX_HOURS) break;
+    if (dayWindows(day, now, true)[0]! > MAX_HOURS) break;
     if (!(await days.countDocuments({ _id: day }))) return day;
   }
   return null;
 }
 
-/** The day's totals; INMET's stations, in `early`, need longer windows. */
+/** The jobs' results, two at a time; after a failure no other one starts. */
+async function inPairs<T>(jobs: (() => Promise<T>)[]): Promise<T[]> {
+  const results: T[] = [];
+  let next = 0;
+  let failed = false;
+  const work = async () => {
+    while (!failed && next < jobs.length) {
+      const i = next++;
+      try {
+        results[i] = await jobs[i]!();
+      } catch (err) {
+        failed = true;
+        throw err;
+      }
+    }
+  };
+  await Promise.all([work(), work()]);
+  return results;
+}
+
+/**
+ * The day's totals. INMET's stations need other windows: those in `early`
+ * longer ones, and one not in `known` can't be told apart yet, so is left out.
+ */
 async function readDay(
   day: string,
   now: Date,
+  known: Set<string>,
   early: Set<string>,
   fetcher: typeof fetch,
 ): Promise<DayTotal[]> {
-  const read = async (late: boolean) => {
-    const windows = dayWindows(day, now, late);
-    const [long, short] = await Promise.all(
-      [windows.long, windows.short].map((hours) =>
+  const usual = dayWindows(day, now);
+  const bodies = await inPairs(
+    [...usual, ...dayWindows(day, now, true)].map(
+      (hours) => () =>
         fetchJson(rainUrl(hours), `SIBH ${hours.toFixed(1)} h`, fetcher),
-      ),
-    );
-    return parseDay(long, short).filter(({ id }) => early.has(id) === late);
-  };
-  const [usual, late] = await Promise.all([read(false), read(true)]);
-  const readings = [...usual, ...late];
+    ),
+  );
+  const unknown = new Set(
+    [...readWindow(bodies[0], 24, StationSchema).values()]
+      .filter((s) => s.station_owner === "INMET")
+      .map((s) => s.station_prefix_id)
+      .filter((id) => !known.has(id)),
+  );
+  const readings = [
+    ...parseDay(bodies.slice(0, usual.length)).filter(
+      ({ id }) => !early.has(id) && !unknown.has(id),
+    ),
+    ...parseDay(bodies.slice(usual.length)).filter(({ id }) => early.has(id)),
+  ];
   if (!readings.length) throw new Error("no station with a total");
   return readings;
 }
@@ -73,13 +107,21 @@ export async function collectRainDays(
   now: Date,
   fetcher: typeof fetch = fetch,
 ): Promise<{ ok: boolean; day: string | null }> {
+  const startedMs = performance.now();
+  // Retries are requests too, so the cut-off sits under them.
+  const inTime = (async (url: string, init?: RequestInit) => {
+    if (performance.now() - startedMs >= LAST_REQUEST_MS)
+      throw new Error("not asked, out of time");
+    return fetcher(url, init);
+  }) as typeof fetch;
   const day = await missingDay(db, now);
   if (!day) return { ok: true, day: null };
   const stations = await db.collection<StationDoc>("stations").find().toArray();
   const early = new Set(stations.filter((s) => s.early).map((s) => s._id));
+  const known = new Set(stations.map((s) => s._id));
   let readings: DayTotal[];
   try {
-    readings = await readDay(day, now, early, fetcher);
+    readings = await readDay(day, now, known, early, inTime);
   } catch (err) {
     console.error(`rain of ${day} failed:`, err);
     return { ok: false, day };
