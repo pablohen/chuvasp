@@ -309,11 +309,11 @@ export function FloodDay({
   return (
     <Stack gap="md">
       <OtherDays day={day} nowMs={nowMs} />
-      <Stack gap={4}>
+      <Stack gap="xs">
         <Title order={1} size="h2">
           Alagamentos em {dayText(day, "long")}
         </Title>
-        <Text size="sm">
+        <Text>
           {COVERAGE} {NOT_LISTED}
         </Text>
         <Anchor

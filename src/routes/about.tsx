@@ -33,7 +33,7 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 
 function AboutPage() {
   return (
-    <ContentPage size="sm">
+    <ContentPage maxWidth={720}>
       <Stack gap="xl">
         <Stack gap="xs">
           <Title order={1} size="h2">
