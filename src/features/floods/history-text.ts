@@ -1,4 +1,5 @@
 import type { Flood } from "~/features/rain/schemas";
+import { serverTime } from "~/lib/server-time";
 import { DAY_MS, dayOf, FIRST_DAY } from "./days";
 import type { FloodDayResponse, FloodHistoryResponse } from "./history-schemas";
 
@@ -103,8 +104,7 @@ export function serverNow(
   receivedMs: number,
   nowMs: number,
 ): number {
-  if (data?.generatedAt)
-    return Date.parse(data.generatedAt) + Math.max(0, nowMs - receivedMs);
+  if (data?.generatedAt) return serverTime(data.generatedAt, receivedMs, nowMs);
   // The day can't have been read in the future.
   return data?.readAt ? Math.max(nowMs, Date.parse(data.readAt)) : nowMs;
 }

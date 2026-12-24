@@ -29,10 +29,13 @@ export function WarningContent({
   warning: w,
   scope,
   nowMs,
+  hideArea = false,
 }: {
   warning: Warning;
   scope: Scope;
   nowMs: number;
+  /** Where the page already says which city it is about. */
+  hideArea?: boolean;
 }) {
   const { Icon, color } = SEVERITY[w.severity];
   return (
@@ -48,7 +51,7 @@ export function WarningContent({
         <Text size="sm" fw={600}>
           {w.severityLabel}: {w.event}
         </Text>
-        <Text size="xs">{areaText(w.cities, scope)}</Text>
+        {!hideArea && <Text size="xs">{areaText(w.cities, scope)}</Text>}
         <Text size="xs" c="dimmed">
           {timesText(w, nowMs)} · {SOURCE_NAMES[w.source]}
         </Text>

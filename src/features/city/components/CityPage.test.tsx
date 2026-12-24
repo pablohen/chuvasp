@@ -97,6 +97,7 @@ function html(
           city={cityNamed(name) as City}
           data={data}
           error={error}
+          retrying={false}
           onRetry={() => {}}
           nowMs={NOW}
         />
@@ -161,6 +162,29 @@ describe("CityPage", () => {
       expect(text).toContain("|13 mm|");
       expect(text).not.toContain("Sem dados");
       expect(text).not.toContain("|0 mm|");
+    });
+
+    it("tells stations of the same name apart by their owner", () => {
+      const text = textOf(
+        page("Campinas", {
+          stations: [
+            station({ id: "a", name: "Barão Geraldo", owner: "CEMADEN" }),
+            station({ id: "b", name: "Barão Geraldo", owner: "IAC" }),
+            station({ id: "c", owner: "IAC" }),
+            station({ id: "186", name: "Centro", owner: "CEMADEN" }),
+            station({ id: "1287", name: "Centro", owner: "CEMADEN" }),
+          ],
+        }),
+      );
+      for (const name of [
+        "|Barão Geraldo (CEMADEN)|",
+        "|Barão Geraldo (IAC)|",
+        "|Taquaral|",
+        // The same owner too: only their numbers differ.
+        "|Centro (CEMADEN 186)|",
+        "|Centro (CEMADEN 1287)|",
+      ])
+        expect(text).toContain(name);
     });
 
     const near = (rest: Partial<Station>, km: number) => ({
@@ -250,6 +274,8 @@ describe("CityPage", () => {
       for (const words of ["Perigo Potencial", "Tempestade", "INMET"])
         expect(markup).toContain(words);
       expect(markup).not.toContain("<button");
+      // The page is about the city: its name under each one says nothing.
+      expect(textOf(markup)).not.toContain("|Campinas|");
       expect(markup).not.toContain("Nenhum aviso");
     });
 
@@ -292,6 +318,28 @@ describe("CityPage", () => {
       );
       expect(text).toContain(NO_RISK_JUDGEMENT);
       expect(text).not.toContain(NONE);
+    });
+
+    it("puts the rising ones first, then goes by name", () => {
+      const text = textOf(
+        page("Campinas", {
+          levels: {
+            status: ok,
+            stations: [
+              river({ id: "a", name: "Rio D", trend: "steady" }),
+              river({ id: "b", name: "Rio C", trend: null }),
+              river({ id: "c", name: "Rio B" }),
+              river({ id: "d", name: "Rio A" }),
+            ],
+          },
+        }),
+      );
+      expect(text.match(/Rio [A-D]/g)).toEqual([
+        "Rio A",
+        "Rio B",
+        "Rio C",
+        "Rio D",
+      ]);
     });
 
     it("says why the levels may be wrong, or are unknown", () => {

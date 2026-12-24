@@ -49,13 +49,17 @@ function CityRoute() {
 }
 
 function Loaded({ slug, city }: { slug: string; city: City }) {
-  const { data, error, retry, nowMs } = useCity(slug, Route.useLoaderData());
+  const { data, error, retrying, retry, nowMs } = useCity(
+    slug,
+    Route.useLoaderData(),
+  );
   return (
     <ContentPage maxWidth={1320}>
       <CityPage
         city={city}
         data={data}
         error={error}
+        retrying={retrying}
         onRetry={retry}
         nowMs={nowMs}
       />

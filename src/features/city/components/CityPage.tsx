@@ -3,7 +3,6 @@ import {
   Anchor,
   Button,
   Group,
-  Skeleton,
   Stack,
   Table,
   Text,
@@ -12,7 +11,7 @@ import {
 } from "@mantine/core";
 import { WarningCircleIcon } from "@phosphor-icons/react";
 import { Link } from "@tanstack/react-router";
-import type { ReactNode } from "react";
+import { type ReactNode, useEffect, useRef } from "react";
 import { type City, citySlug } from "~/features/area/cities";
 import { COVERAGE, NO_FLOOD_DATA } from "~/features/floods/text";
 import {
@@ -20,7 +19,7 @@ import {
   NO_RISK_JUDGEMENT,
   trendText,
 } from "~/features/levels/text";
-import type { Station, Warning } from "~/features/rain/schemas";
+import type { LevelStation, Station, Warning } from "~/features/rain/schemas";
 import { rainNote, rainOf, shortName } from "~/features/rain/view";
 import { DAILY_GAP, type RainWindow } from "~/features/rain/windows";
 import { sortWarnings, warningPhase } from "~/features/warnings/active";
@@ -84,6 +83,23 @@ function Problem({ children }: { children: ReactNode }) {
 /** Whether the station can say something about the window. */
 const covers = (s: Station, w: RainWindow) => w === 24 || s.gap < DAILY_GAP;
 
+/**
+ * Stations of the same name are told apart by their owner, and by their number
+ * when it is the same too.
+ */
+function namesOf(stations: Station[]): string[] {
+  const apart = (names: string[], longer: (s: Station) => string) =>
+    stations.map((s, i) => {
+      const name = names[i] ?? "";
+      return names.indexOf(name) === names.lastIndexOf(name) ? name : longer(s);
+    });
+  const own = (s: Station) => shortName(s.name, s.city);
+  return apart(
+    apart(stations.map(own), (s) => `${own(s)} (${s.owner})`),
+    (s) => `${own(s)} (${s.owner} ${s.id})`,
+  );
+}
+
 function RainTable({
   rows,
   nowMs,
@@ -92,25 +108,26 @@ function RainTable({
   rows: { station: Station; km?: number }[];
   nowMs: number;
 }) {
+  const names = namesOf(rows.map((r) => r.station));
   return (
     // Fixed: long names wrap instead of widening the table past the screen.
     <Table layout="fixed" maw={720} horizontalSpacing={4} verticalSpacing="xs">
       <Table.Thead>
         <Table.Tr>
-          <Table.Th pl={0}>Estação</Table.Th>
+          <Table.Th px={0}>Estação</Table.Th>
           {WINDOWS.map((w) => (
-            <Table.Th key={w} className={classes.window} ta="right">
+            <Table.Th key={w} className={classes.window} pr={0} ta="right">
               {w} h
             </Table.Th>
           ))}
         </Table.Tr>
       </Table.Thead>
       <Table.Tbody>
-        {rows.map(({ station: s, km }) => (
+        {rows.map(({ station: s, km }, i) => (
           <Table.Tr key={s.id}>
-            <Table.Th scope="row" pl={0} fw={400} style={TOP}>
+            <Table.Th scope="row" px={0} fw={400} style={TOP}>
               <Text size="sm" fw={600}>
-                {shortName(s.name, s.city)}
+                {names[i]}
               </Text>
               {km !== undefined && (
                 <Text size="xs">
@@ -127,6 +144,8 @@ function RainTable({
               return (
                 <Table.Td
                   key={w}
+                  className={classes.value}
+                  pr={0}
                   ta="right"
                   fw={mm === null ? 400 : 600}
                   c={mm === null ? "dimmed" : undefined}
@@ -203,7 +222,12 @@ function Warnings({ city, data: { warnings }, nowMs }: SectionProps) {
     <Stack component="ul" gap="xs" m={0} p={0} aria-label={label}>
       {list.map((w) => (
         <li key={w.id} style={{ listStyle: "none" }}>
-          <WarningContent warning={w} scope={city.region} nowMs={nowMs} />
+          <WarningContent
+            warning={w}
+            scope={city.region}
+            nowMs={nowMs}
+            hideArea
+          />
         </li>
       ))}
     </Stack>
@@ -229,8 +253,13 @@ function Warnings({ city, data: { warnings }, nowMs }: SectionProps) {
   );
 }
 
+/** The rising ones first, then by name. */
+const byTrend = (a: LevelStation, b: LevelStation) =>
+  Number(b.trend === "rising") - Number(a.trend === "rising") ||
+  shortName(a.name, a.city).localeCompare(shortName(b.name, b.city), "pt-BR");
+
 function Rivers({ city, data: { levels }, nowMs }: SectionProps) {
-  const stations = levels?.stations ?? [];
+  const stations = [...(levels?.stations ?? [])].sort(byTrend);
   const problem = levelsProblem(
     levels?.status ?? { lastSuccessAt: null, failing: true },
     nowMs,
@@ -286,11 +315,50 @@ function Floods({ city }: { city: City }) {
   );
 }
 
+/** There is nothing to show. The button stays while it tries again. */
+function Failed({
+  retrying,
+  onRetry,
+}: {
+  retrying: boolean;
+  onRetry: () => void;
+}) {
+  const button = useRef<HTMLButtonElement>(null);
+  const tried = useRef(false);
+  useEffect(() => {
+    if (retrying) tried.current = true;
+    else if (tried.current) {
+      tried.current = false;
+      // Disabled while loading, it lost the focus.
+      if (document.activeElement === document.body) button.current?.focus();
+    }
+  }, [retrying]);
+  return (
+    <Alert
+      color="red"
+      variant="light"
+      icon={<WarningCircleIcon />}
+      title="Não foi possível carregar os dados."
+    >
+      <Button
+        ref={button}
+        size="xs"
+        color="red"
+        onClick={onRetry}
+        loading={retrying}
+      >
+        Tentar de novo
+      </Button>
+    </Alert>
+  );
+}
+
 /** /cities/:slug: what the city's stations and the official sources say now. */
 export function CityPage({
   city,
   data,
   error,
+  retrying,
   onRetry,
   nowMs,
 }: {
@@ -298,6 +366,8 @@ export function CityPage({
   data: CityResponse | undefined;
   /** With `data`, the last refresh failed. */
   error: Error | null;
+  /** Without `data`, whether it is being asked for again. */
+  retrying: boolean;
   onRetry: () => void;
   /** By the server's clock. */
   nowMs: number;
@@ -322,19 +392,8 @@ export function CityPage({
           <Rivers city={city} data={data} nowMs={nowMs} />
           <Floods city={city} />
         </>
-      ) : error ? (
-        <Alert
-          color="red"
-          variant="light"
-          icon={<WarningCircleIcon />}
-          title="Não foi possível carregar os dados."
-        >
-          <Button size="xs" color="red" onClick={onRetry}>
-            Tentar de novo
-          </Button>
-        </Alert>
       ) : (
-        <Skeleton h={160} role="status" aria-label="Carregando dados" />
+        <Failed retrying={retrying} onRetry={onRetry} />
       )}
     </Stack>
   );
