@@ -22,6 +22,7 @@ import { floodDayQuery } from "~/features/floods/use-flood-history";
 import { getRouter } from "./router";
 import { Route as AboutRoute } from "./routes/about";
 import { Route as CityRoute } from "./routes/cities.$slug";
+import { Route as CitiesRoute } from "./routes/cities.index";
 import { Route as DayRoute } from "./routes/floods.$day";
 
 const routerAt = (path: string) => {
@@ -137,6 +138,13 @@ describe("/cities", () => {
     expect(html.match(/href="\/cities\/[^"]+"/g)).toHaveLength(645);
   });
 
+  it("is kept by the CDN for a day, and asked for again by browsers", () => {
+    const headers = CitiesRoute.options.headers as unknown as () => object;
+    expect(headers()).toEqual({
+      "Cache-Control": "public, max-age=0, s-maxage=86400",
+    });
+  });
+
   it("has its title and canonical link, and the footer leads to it", async () => {
     const html = await load();
     expect(html).toContain("<title>Chuva por município · ChuvaSP</title>");
@@ -146,6 +154,56 @@ describe("/cities", () => {
     expect(html).toMatch(
       /<a[^>]*href="\/cities"[^>]*>Chuva por município<\/a>/,
     );
+  });
+});
+
+describe("every page", () => {
+  /** What the route itself puts in the head, for an address with a query. */
+  const heads = async (path: string) => {
+    const router = routerAt(path);
+    await router.load();
+    return router.state.matches.at(-1);
+  };
+
+  it("names its address for search engines, without a query", async () => {
+    for (const [path, address] of [
+      ["/?h=6&region=campinas", "/"],
+      ["/floods?x=1", "/floods"],
+      ["/floods/2026-12-16?x=1", "/floods/2026-12-16"],
+      ["/about", "/about"],
+      ["/cities", "/cities"],
+    ] as const) {
+      const links = (await heads(path))?.links as { rel: string }[] | undefined;
+      expect([path, links?.filter((l) => l.rel === "canonical")]).toEqual([
+        path,
+        [
+          {
+            rel: "canonical",
+            href: `https://chuvasp-five.vercel.app${address}`,
+          },
+        ] as never,
+      ]);
+    }
+    expect((await heads("/floods/2024-12-31"))?.links ?? []).toEqual([]);
+  });
+
+  it("promises no measurement in a city without a station", () => {
+    type Head = (ctx: { params: { slug: string } }) => {
+      meta: { name?: string; content?: string }[];
+    };
+    const describe = (route: { options: { head?: unknown } }, slug = "") =>
+      (route.options.head as Head)({ params: { slug } }).meta.find(
+        (m) => m.name === "description",
+      )?.content ?? "";
+    const names = [...CITIES.values()].map((c) => c.name);
+    for (const name of names) {
+      const text = describe(CityRoute, citySlug(name));
+      expect(text).toContain(`estações de ${name} ou nas mais próximas`);
+      expect(text.length).toBeLessThanOrEqual(160);
+    }
+    const all = describe(CitiesRoute);
+    expect(all).toContain("ou nas mais próximas");
+    expect(all.length).toBeLessThanOrEqual(160);
   });
 });
 
@@ -220,12 +278,12 @@ describe("/cities/$slug", () => {
     expect(enter("nada")?.isNotFound).toBe(true);
   });
 
-  it("is cached for a minute, but never without data", () => {
+  it("is cached for 3 minutes, but never without data", () => {
     const headers = CityRoute.options.headers as unknown as (ctx: {
       loaderData: unknown;
     }) => Record<string, string>;
     expect(headers({ loaderData: {} })["Cache-Control"]).toBe(
-      "public, max-age=0, s-maxage=60, stale-while-revalidate=60",
+      "public, max-age=0, s-maxage=180, stale-while-revalidate=60",
     );
     for (const loaderData of [null, undefined])
       expect(headers({ loaderData })["Cache-Control"]).toBe("no-store");

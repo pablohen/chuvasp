@@ -12,10 +12,10 @@ Built with TanStack Start, Mantine, MapLibre GL and MongoDB, on Bun.
 - Whether about 660 river stations are rising, steady or falling. The app never judges flood risk.
 - INMET and Cemaden warnings about rain, floods and landslides. INMET warnings about heat, cold, frost and dry air are left out.
 - Flooded streets reported by CGE in the city of São Paulo: which are still active, which can't be crossed, and when they ended.
-- The flood history since 1 January 2025, day by day, with the streets reported most often.
+- The flood history since 1 January 2025, day by day, with the streets reported most often and the rain measured near each flood.
 - An optional layer with the city's estimate of what a once-in-100-years rain would flood.
 - A station's last 24 hours.
-- On each city's page, this month's and last month's rain at its stations, beside an estimate of the usual.
+- A page for each of the 645 cities: its warnings, rivers, and rain in the last hours, this month and the last one, beside an estimate of the usual. A city without a rain station gets the three nearest.
 - A search for stations, rivers and cities, which also stays in the browser.
 - Stations that sent nothing, drawn differently from stations that measured no rain.
 - How old the data is, and whether the last collection failed.

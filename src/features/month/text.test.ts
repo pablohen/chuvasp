@@ -1,5 +1,11 @@
 import { describe, expect, it } from "bun:test";
-import { monthText, USUAL_NOTE, verdictOf } from "./text";
+import {
+  hasEnoughDays,
+  monthLine,
+  monthText,
+  USUAL_NOTE,
+  verdictOf,
+} from "./text";
 
 type Input = Parameters<typeof verdictOf>;
 
@@ -147,6 +153,58 @@ describe("monthText", () => {
     );
   });
 
+  describe("with under 90% of the days", () => {
+    const december = { ...last, until: "2026-12-23", elapsed: 23 };
+    const november = {
+      month: "2026-11",
+      until: "2026-11-30",
+      elapsed: 30,
+      length: 30,
+    };
+    const EVE = Date.parse("2026-12-24T15:00:00Z");
+
+    it("gives neither the total nor the usual", () => {
+      const dry = station({ mm: 0, days: 1 });
+      expect(monthText(dry, december, EVE)).toBe(
+        "Dezembro até ontem: só há dados de 1 de 23 dias.",
+      );
+      expect(monthText(station({ days: 6 }), november, EVE)).toBe(
+        "Novembro: só há dados de 6 de 30 dias.",
+      );
+    });
+
+    it("starts at exactly 90%, counted to the last day read", () => {
+      expect(monthText(station({ days: 26 }), november, EVE)).toBe(
+        "Novembro: só há dados de 26 de 30 dias.",
+      );
+      expect(monthText(station({ days: 27 }), november, EVE)).toStartWith(
+        "Novembro: 96 mm, com dados de 27 de 30 dias. Usual",
+      );
+      const month = { ...december, until: "2026-12-10" };
+      expect(monthText(station({ days: 9 }), month, EVE)).toStartWith(
+        "Dezembro até o dia 10: 96 mm, com dados de 9 de 10 dias. Usual",
+      );
+    });
+
+    it("keeps a total that already passed the whole month's usual", () => {
+      expect(monthText(station({ mm: 251, days: 9 }), december, EVE)).toBe(
+        "Dezembro até ontem: 251 mm, com dados de 9 de 23 dias. Usual para o mês inteiro: 200 mm. Já choveu mais que o usual do mês inteiro.",
+      );
+      // A past month's is "above", which needs almost every day.
+      expect(monthText(station({ mm: 251, days: 9 }), november, EVE)).toBe(
+        "Novembro: só há dados de 9 de 30 dias.",
+      );
+    });
+
+    it("says nothing else of a doubtful gauge", () => {
+      const doubtful = station({ mm: 500, days: 6, suspect: true });
+      for (const month of [december, november])
+        expect(monthText(doubtful, month, EVE)).toMatch(
+          /: só há dados de 6 de \d+ dias\.$/,
+        );
+    });
+  });
+
   it("tells no data from no rain", () => {
     expect(monthText(undefined, current, NOON)).toBe(
       "Janeiro até ontem: sem dados.",
@@ -155,6 +213,59 @@ describe("monthText", () => {
     expect(monthText(station({ mm: 0 }), current, NOON)).toContain(
       "ontem: 0 mm, com dados",
     );
+  });
+});
+
+describe("hasEnoughDays", () => {
+  it("is 90% or more", () => {
+    for (const [days, total, enough] of [
+      [1, 1, true],
+      [1, 2, false],
+      [8, 9, false],
+      [9, 10, true],
+      [18, 20, true],
+      [27, 30, true],
+      [27, 31, false],
+      [28, 31, true],
+    ] as const)
+      expect([days, total, hasEnoughDays(days, total)]).toEqual([
+        days,
+        total,
+        enough,
+      ]);
+  });
+});
+
+describe("monthLine", () => {
+  const few = station({ days: 5 });
+
+  it("speaks for all the stations when none has enough days", () => {
+    expect(monthLine([few, undefined], current, NOON)).toBe(
+      "Janeiro até ontem: há dados de no máximo 5 de 14 dias.",
+    );
+    // One that passed the usual is no reason to speak of the others.
+    expect(monthLine([few, station({ days: 5, mm: 251 })], current, NOON)).toBe(
+      "Janeiro até ontem: há dados de no máximo 5 de 14 dias.",
+    );
+  });
+
+  it("gives the most days that any of them has, to the last day read", () => {
+    const month = { ...current, until: "2027-01-13" };
+    const most = station({ days: 11 });
+    expect(monthLine([few, most, undefined, few], month, NOON)).toBe(
+      "Janeiro até o dia 13: há dados de no máximo 11 de 13 dias.",
+    );
+  });
+
+  it("says when none has any day", () => {
+    expect(monthLine([undefined, undefined], current, NOON)).toBe(
+      "Janeiro até ontem: sem dados.",
+    );
+  });
+
+  it("is left out when one station has enough, or the month is over", () => {
+    expect(monthLine([few, station()], current, NOON)).toBeNull();
+    expect(monthLine([few], last, NOON)).toBeNull();
   });
 });
 

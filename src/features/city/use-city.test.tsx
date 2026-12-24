@@ -7,15 +7,20 @@ import {
   setSystemTime,
 } from "bun:test";
 import { MantineProvider } from "@mantine/core";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import {
+  focusManager,
+  QueryClient,
+  QueryClientProvider,
+} from "@tanstack/react-query";
 import {
   createMemoryHistory,
   RouterContextProvider,
 } from "@tanstack/react-router";
 import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import type { Root } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
 import { type City, cityNamed } from "~/features/area/cities";
+import { openTestRoot } from "~/lib/test-root";
 import { getRouter } from "~/router";
 import { CityPage } from "./components/CityPage";
 import type { CityResponse } from "./schemas";
@@ -103,7 +108,6 @@ describe("useCity", () => {
     scope.window = Object.assign(page, {
       setInterval,
       clearInterval,
-      HTMLIFrameElement: class {},
     });
     scope.IS_REACT_ACT_ENVIRONMENT = true;
     globalThis.fetch = (() =>
@@ -113,14 +117,7 @@ describe("useCity", () => {
     client = new QueryClient({
       defaultOptions: { queries: { retryDelay: 0 } },
     });
-    const document = { nodeType: 9, addEventListener() {} };
-    root = createRoot({
-      nodeType: 1,
-      nodeName: "DIV",
-      tagName: "DIV",
-      ownerDocument: document,
-      addEventListener() {},
-    } as unknown as Element);
+    root = openTestRoot();
   });
   afterEach(async () => {
     await act(async () => root.unmount());
@@ -265,6 +262,76 @@ describe("useCity", () => {
     });
     expect(text(last())).toContain(OLD_NOTE);
     expect(answers).toHaveLength(asked + 1);
+  });
+
+  /** Shows the tab again, as the browser tells the page. */
+  const comeBack = () =>
+    act(async () => {
+      scope.document = { visibilityState: "visible" };
+      try {
+        focusManager.setFocused(false);
+        focusManager.setFocused(true);
+      } finally {
+        delete scope.document;
+        focusManager.setFocused(undefined);
+      }
+    });
+
+  it("asks again in a tab shown again, once its data is 3 minutes old", async () => {
+    await mount(readAt(NOW, 7));
+    await answer(Response.json(readAt(NOW, 7)));
+    expect(answers).toHaveLength(1);
+    setSystemTime(new Date(NOW + 170_000));
+    await comeBack();
+    expect(answers).toHaveLength(1);
+    setSystemTime(new Date(NOW + 181_000));
+    await comeBack();
+    expect(answers).toHaveLength(2);
+  });
+
+  it("never goes back to older data, and doesn't call it a failure", async () => {
+    await mount(readAt(NOW, 7));
+    await answer(Response.json(readAt(NOW - 120_000, 3)));
+    const kept = () => {
+      expect(text(last())).toContain("|7 mm|");
+      expect(text(last())).not.toContain("|3 mm|");
+      expect(last().error).toBeNull();
+      expect(text(last())).not.toContain("falhou");
+    };
+    kept();
+    // The next refresh comes when it would have anyway.
+    setSystemTime(new Date(NOW + 170_000));
+    await comeBack();
+    expect(answers).toHaveLength(1);
+    setSystemTime(new Date(NOW + 181_000));
+    await comeBack();
+    expect(answers).toHaveLength(2);
+    await answer(Response.json(readAt(NOW - 60_000, 3)));
+    kept();
+    setSystemTime(new Date(NOW + 362_000));
+    await comeBack();
+    await answer(Response.json(readAt(NOW + 300_000, 4)));
+    expect(text(last())).toContain("|4 mm|");
+  });
+
+  it("goes on counting the age of data it keeps, with a slow clock", async () => {
+    const read = NOW + HOUR;
+    await mount(readAt(read, 7));
+    await answer(Response.json(readAt(read - 60_000, 3)));
+    setSystemTime(new Date(NOW + 181_000));
+    await comeBack();
+    await answer(Response.json(readAt(read - 60_000, 3)));
+    await act(async () => {
+      page.dispatchEvent(new Event("visibilitychange"));
+    });
+    expect(last().nowMs).toBe(read + 181_000);
+  });
+
+  it("asks again every 3 minutes", async () => {
+    await mount(readAt(NOW, 7));
+    // Query starts no timer without a browser, so only what it was told.
+    const [observer] = client.getQueryCache().getAll()[0]?.observers ?? [];
+    expect(observer?.options.refetchInterval).toBe(180_000);
   });
 
   it("moves the time on when the tab is shown again", async () => {

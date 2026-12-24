@@ -3,7 +3,7 @@ import type { Flood } from "../rain/schemas";
 import { HOUR_MS } from "./days";
 import { floodKm } from "./distance";
 
-/** The rain at the nearest gauge around the time a flood began. */
+/** The rain around the time a flood began, at the gauge that speaks for it. */
 export type FloodRain = {
   /** The gauge's name. */
   station: string;

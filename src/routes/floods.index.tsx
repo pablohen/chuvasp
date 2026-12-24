@@ -10,6 +10,7 @@ export const Route = createFileRoute("/floods/")({
     pageHead(
       "Histórico de alagamentos em São Paulo",
       "Os dias com ruas alagadas na cidade de São Paulo desde 2025 e as ruas com mais registros, segundo o CGE.",
+      "/floods",
     ),
   component: FloodsPage,
 });

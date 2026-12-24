@@ -3,25 +3,31 @@ import type { ReactNode } from "react";
 import { moreText } from "../text";
 
 const SHOWN = 10;
-/** Up to this many show whole: folding away one or two saves nothing. */
-const MAX_WHOLE = 12;
+/** This many or fewer aren't folded away: it would save nothing. */
+const TOO_FEW = 2;
 
 /**
  * The first stations, and the rest behind a summary that opens without
- * JavaScript. `label` names the second part.
+ * JavaScript. `label` names the second part. The first `keep` always show, and
+ * the summary counts the hidden ones that are `isSilent`.
  */
 export function LongList<T>({
   items,
+  keep = 0,
+  isSilent,
   children,
 }: {
   items: T[];
+  keep?: number;
+  isSilent?: (item: T) => boolean;
   children: (part: T[], label?: string) => ReactNode;
 }) {
-  if (items.length <= MAX_WHOLE) return children(items);
-  const rest = items.slice(SHOWN);
+  const shown = Math.max(SHOWN, keep);
+  if (items.length <= shown + TOO_FEW) return children(items);
+  const rest = items.slice(shown);
   return (
     <>
-      {children(items.slice(0, SHOWN))}
+      {children(items.slice(0, shown))}
       <details>
         <Text
           component="summary"
@@ -29,7 +35,7 @@ export function LongList<T>({
           py={6}
           style={{ cursor: "pointer" }}
         >
-          {moreText(rest.length)}
+          {moreText(rest.length, isSilent && rest.filter(isSilent).length)}
         </Text>
         {children(rest, "Outras estações")}
       </details>

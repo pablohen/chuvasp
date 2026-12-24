@@ -1,7 +1,7 @@
 import type { Db } from "mongodb";
 import type { City } from "~/features/area/cities";
 import { loadMonths } from "~/features/month/load.server";
-import { buildNow } from "~/features/rain/now.server";
+import { loadState } from "~/features/rain/now.server";
 import type { CityResponse } from "./schemas";
 import { cityView } from "./view";
 
@@ -10,7 +10,7 @@ export async function loadCity(
   city: City,
   now: Date,
 ): Promise<CityResponse> {
-  const view = cityView(await buildNow(db, now, "state"), city);
+  const view = cityView(await loadState(db, now), city);
   const shown = [...view.stations, ...view.nearest.map((n) => n.station)];
   try {
     const months = await loadMonths(db, shown, now);

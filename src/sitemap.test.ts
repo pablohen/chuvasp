@@ -44,5 +44,7 @@ describe("/sitemap.xml", () => {
     ).text();
     expect(robots).toContain(`\nSitemap: ${SITE_URL}/sitemap.xml\n`);
     expect(robots).toContain("\nDisallow: /api/\n");
+    // City pages ask for it on mount: without it, a crawler sees a failure.
+    expect(robots).toContain("\nAllow: /api/cities/\n");
   });
 });

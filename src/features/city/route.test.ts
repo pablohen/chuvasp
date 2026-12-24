@@ -54,7 +54,7 @@ describe("GET /api/cities/:slug", () => {
   });
 
   it.skipIf(!process.env.MONGODB_TEST_URI)(
-    "caches a city for a minute",
+    "is cached 3 minutes by the CDN and one by the browser",
     async () => {
       process.env.MONGODB_URI = env.MONGODB_TEST_URI;
       process.env.MONGODB_DB = `chuvasp_test_${crypto.randomUUID().slice(0, 8)}`;
@@ -63,7 +63,7 @@ describe("GET /api/cities/:slug", () => {
         const res = await get("sao-paulo");
         expect(res.status).toBe(200);
         expect(res.headers.get("Cache-Control")).toBe(
-          "public, max-age=60, s-maxage=60",
+          "public, max-age=60, s-maxage=180",
         );
         const body = CityResponseSchema.parse(await res.json());
         expect(body.stations).toEqual([]);

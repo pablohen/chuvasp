@@ -122,6 +122,13 @@ describe("usualAt", () => {
     expect(usualAt({ lat, lon }, 1)!.rough).toBe(false);
   });
 
+  it("refuses a month that doesn't exist", () => {
+    for (const month of [0, 13, 1.5, Number.NaN])
+      expect(() => usualAt({ lat: -22.9, lon: -47.06 }, month)).toThrow(
+        "month",
+      );
+  });
+
   it("covers the grid's corners and knows nothing far at sea", () => {
     expect(
       usualAt({ lat: GRID.north - 0.01, lon: GRID.west + 0.01 }, 1),

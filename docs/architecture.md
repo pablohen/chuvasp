@@ -62,16 +62,18 @@ Indexes and collections are created by the first run that needs them. There are 
 | `GET /api/stations/:id` | A station's last 24 hours, read from SIBH on demand             | 10 min                                               |
 | `GET /api/floods`       | Days with floods, most reported streets, coverage               | 60 s                                                 |
 | `GET /api/floods/:day`  | One day's floods, with the rain near them once worked out       | 60 s while the day can change or is unread, then 1 h |
-| `GET /api/cities/:slug` | One city's rain, rivers and warnings                            | 60 s                                                 |
+| `GET /api/cities/:slug` | One city's rain, rivers and warnings                            | 3 min                                                |
 | `GET /sitemap.xml`      | Every page, the 645 cities included                             | 1 day                                                |
 | `GET /api/health`       | Bun version, region and whether MongoDB answers                 | None                                                 |
 | `POST /api/collect`     | Each collector's result. Needs `CRON_SECRET`                    | None                                                 |
 
 `GET /api/now?area=state` covers the whole state. Without the query, the answer has only the 39 cities of Greater São Paulo: tabs opened before December 2026 know no other city. `warnings.statewide` says that the last INMET and Cemaden reads covered the state. While it isn't true, just after the release or after a rollback, the other regions say that their warnings weren't read, never that there are none.
 
-`GET /api/cities/:slug` is the part of `/api/now?area=state` about one city. A city without a rain station gets the three nearest, measured from the middle of its box. `months`, optional, has each station's total for this month and the last beside the [usual rain](data-sources.md#chirps); a station that is `suspect`, or where the usual is uncertain, gets no verdict.
+`GET /api/cities/:slug` is the part of `/api/now?area=state` about one city. A city without a rain station gets the three nearest, measured from the middle of its box. `months`, optional, has each station's total for this month and the last beside the [usual rain](data-sources.md#chirps); a station that is `suspect`, or where the usual is uncertain, gets no verdict. The page gives a total and the usual only with data for at least 90% of the month's days, counted up to the last day read: with less, a wet month would look dry, so it says only how many days have data. The exception is a total that already passed the whole month's usual, which missing days can't undo. When no station shown has 90% of this month's days, one line for all of them gives the most days that any has. The last month is left out when no station has 90% of it.
 
-The station, flood and city routes refuse query strings, since each one would be a new CDN entry. Errors are never cached.
+**Reads shared for 60 seconds.** The free cluster [limits what is read from it](operations.md#what-the-free-database-allows), so `src/lib/share-read.server.ts` keeps one copy of the whole state's answer and one of the two `rainMonths` documents in each server's memory. City pages, their API and `/api/now?area=state` share them, requests at the same time wait for the same read, and a failed read isn't kept. A read still going after 5 seconds is no longer shared: the next request starts a new one. `generatedAt` is when the copy was read. Nothing in a copy depends on the visitor, and callers must not change it.
+
+The APIs for stations, floods and cities refuse query strings, since each one would be a new CDN entry. Pages accept them, and their canonical link leaves them out. Errors are never cached.
 
 Response types come from the Zod schemas in `src/features/rain/schemas.ts`, `src/features/floods/history-schemas.ts` and `src/features/city/schemas.ts`. The browser validates every response with them, so one unknown value rejects the whole response in a tab that is already open. That is why new data goes in new optional fields.
 
@@ -86,7 +88,11 @@ Response types come from the Zod schemas in `src/features/rain/schemas.ts`, `src
 
 ### City pages
 
-The city page is the only one with a loader, so that search engines get the data in the HTML. The CDN keeps that HTML for 60 seconds, and a browser can restore it hours later, so the page fetches `/api/cities/:slug` once on mount, then every minute while visible. Until it has mounted, ages are counted from `generatedAt`, so the server and the browser render the same. When the database can't be read, the page answers 503, says so and isn't cached. A slug with accents or capitals redirects to the right one.
+The city page is the only one with a loader, so that search engines get the data in the HTML. The CDN keeps that HTML for 3 minutes, and a browser can restore it hours later, so the page fetches `/api/cities/:slug` once on mount, then every 3 minutes while visible, and when the tab is shown again with data older than that. With the shared copy, a page can be about 4 minutes behind the database. An answer older than what the page already shows, by `generatedAt`, is ignored. Until it has mounted, ages are counted from `generatedAt`, so the server and the browser render the same. When the database can't be read, the page answers 503, says so and isn't cached. A slug with accents or capitals redirects to the right one.
+
+Long lists show 10 stations, or every rising river if there are more, and fold the rest away. The summary says how many of the hidden rain stations have no data.
+
+`/cities` changes only with a release, so the CDN keeps it for a day.
 
 Links to city pages don't preload: a hover would tell the server the city, or read the database once per link. Every absolute address (canonical links and the sitemap) comes from `SITE_URL` in `src/lib/site.ts`.
 

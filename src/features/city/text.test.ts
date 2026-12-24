@@ -13,6 +13,13 @@ describe("moreText", () => {
     expect(moreText(130)).toBe("Mostrar as outras 130 estações");
     expect(moreText(1)).toBe("Mostrar a outra estação");
   });
+
+  it("says how many of them have no data", () => {
+    expect(moreText(130, 12)).toBe(
+      "Mostrar as outras 130 estações (12 sem dados)",
+    );
+    expect(moreText(1, 1)).toBe("Mostrar a outra estação (sem dados)");
+  });
 });
 
 describe("distanceText", () => {

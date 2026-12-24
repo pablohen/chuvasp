@@ -1,5 +1,6 @@
 User-agent: *
 Allow: /
+Allow: /api/cities/
 Disallow: /api/
 
 Sitemap: https://chuvasp-five.vercel.app/sitemap.xml

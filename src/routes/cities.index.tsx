@@ -6,7 +6,7 @@ import { ContentPage } from "~/lib/content-page";
 import { pageHead } from "~/lib/page-head";
 
 const DESCRIPTION =
-  "A página de cada um dos 645 municípios do estado de São Paulo, com as medições de chuva e de nível dos rios e os avisos oficiais.";
+  "Os 645 municípios do estado de São Paulo: chuva nas estações de cada um ou nas mais próximas, avisos oficiais e nível dos rios onde há medição.";
 
 const GROUPS = REGIONS.map((region) => ({
   ...region,
@@ -17,6 +17,8 @@ const GROUPS = REGIONS.map((region) => ({
 
 /** Every city's page, by region. */
 export const Route = createFileRoute("/cities/")({
+  // The list changes only with a release, which empties the CDN.
+  headers: () => ({ "Cache-Control": "public, max-age=0, s-maxage=86400" }),
   head: () => pageHead("Chuva por município", DESCRIPTION, "/cities"),
   component: CitiesPage,
 });

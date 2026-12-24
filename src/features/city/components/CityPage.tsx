@@ -13,7 +13,7 @@ import { WarningCircleIcon } from "@phosphor-icons/react";
 import { Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { type City, citySlug } from "~/features/area/cities";
-import { COVERAGE, NO_FLOOD_DATA } from "~/features/floods/text";
+import { COVERAGE, FLOODS_UNKNOWN } from "~/features/floods/text";
 import {
   levelsProblem,
   NO_RISK_JUDGEMENT,
@@ -189,6 +189,8 @@ function RainTable({
 const byRain = (a: Station, b: Station) =>
   (b.h24 ?? -1) - (a.h24 ?? -1) || a.name.localeCompare(b.name, "pt-BR");
 
+const isSilent = (s: Station) => WINDOWS.every((w) => rainOf(s, w) === null);
+
 /** The city's stations, or the nearest ones when it has none. */
 function rainRows({ stations, nearest }: CityResponse): RainRow[] {
   const rows: { station: Station; place?: string }[] =
@@ -225,7 +227,10 @@ function Rain({
           )}
           {note && <Problem>{note.text}</Problem>}
           {rows.length > 0 && (
-            <LongList items={rows}>
+            <LongList
+              items={rows}
+              isSilent={({ station }) => isSilent(station)}
+            >
               {(part, label) => (
                 <RainTable rows={part} label={label} nowMs={nowMs} />
               )}
@@ -308,7 +313,11 @@ function Rivers({ city, data: { levels }, nowMs }: SectionProps) {
           <Text size="xs" c="dimmed">
             Última hora comparada às 2 anteriores. {NO_RISK_JUDGEMENT}
           </Text>
-          <LongList items={stations}>
+          <LongList
+            items={stations}
+            // Hidden, one would look like none is rising.
+            keep={stations.filter((s) => s.trend === "rising").length}
+          >
             {(part, label) => (
               <Stack
                 component="ul"
@@ -342,10 +351,8 @@ function Month({ city, data, nowMs }: SectionProps) {
   if (!data.months) return null;
   return (
     <Section id="month" title="Chuva do mês">
-      {data.stations.length === 0 && (
-        <Text size="sm">{noStationText(city.name, true)}</Text>
-      )}
       <CityMonth
+        withoutStation={data.stations.length === 0 ? city.name : undefined}
         rows={rainRows(data).map(({ station, name, place }) => ({
           id: station.id,
           name,
@@ -365,16 +372,19 @@ function Floods({ city }: { city: City }) {
     <Section id="floods" title="Alagamentos">
       {citySlug(city.name) === "sao-paulo" ? (
         <>
-          <Text size="sm">{COVERAGE}</Text>
+          <Text size="sm">Esta página não lista as ruas alagadas.</Text>
           <Anchor
             size="sm"
             renderRoot={(props) => <Link {...props} to="/floods" />}
           >
-            Ver o histórico de alagamentos
+            Ver os alagamentos de hoje e dos outros dias
           </Anchor>
+          <Text size="xs" c="dimmed">
+            {COVERAGE}
+          </Text>
         </>
       ) : (
-        <Text size="sm">{NO_FLOOD_DATA}</Text>
+        <Text size="sm">{FLOODS_UNKNOWN}</Text>
       )}
     </Section>
   );
