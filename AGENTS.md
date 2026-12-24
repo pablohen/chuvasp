@@ -4,7 +4,9 @@ Guidance for AI coding agents (and humans) working in this repository.
 
 ChuvaSP is a TanStack Start app on Bun that maps rain, river levels, official warnings and flooded streets in the São Paulo metro area. A Vercel Schedule calls `POST /api/collect` every 15 minutes, which stores one snapshot in MongoDB. The browser polls `GET /api/now` and does all the filtering. `/floods` and `/floods/:day` read the flood history from `/api/floods`.
 
-[Design](docs/superpowers/specs/2026-12-22-chuvasp-design.md) · [plans](docs/superpowers/plans)
+Read before changing: [architecture](docs/architecture.md) (collection, database, APIs, map), [data sources](docs/data-sources.md) (what each source really sends), [operations](docs/operations.md) (settings, releases, failures). Keep them true in the same change.
+
+Background: [design](docs/superpowers/specs/2026-12-22-chuvasp-design.md) · [plans](docs/superpowers/plans)
 
 ## Commands
 

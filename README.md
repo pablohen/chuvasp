@@ -37,6 +37,13 @@ Two other sets of files are adapted from [GeoSampa](https://geosampa.prefeitura.
 - The sources' APIs and pages are undocumented and can change without notice.
 - Data is collected every 15 minutes, so the map can lag a sudden storm.
 
+## Documentation
+
+- [Architecture](docs/architecture.md): how data gets from the sources to the map.
+- [Data sources](docs/data-sources.md): what each source sends, and its traps.
+- [Operations](docs/operations.md): settings, releases and what to do when a source fails.
+- [AGENTS.md](AGENTS.md): commands and rules for changing the code.
+
 ## Run it
 
 You need Bun 1.5 and Docker.
