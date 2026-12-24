@@ -252,6 +252,7 @@ export function RainView({ search, onSearchChange }: Props) {
             selected={selected}
             onSelect={(id) => select(id)}
             search={<SearchBox items={items} onPick={pick} />}
+            city={city ? CITIES.get(city) : undefined}
             cityNote={city && cityNote(city, all, w)}
             showLevels={search.levels ?? false}
             onShowLevels={(on) =>

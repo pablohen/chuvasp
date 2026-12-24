@@ -11,9 +11,11 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AboutRouteImport } from './routes/about'
+import { Route as SitemapDotxmlRouteImport } from './routes/sitemap[.]xml'
 import { Route as ApiCollectRouteImport } from './routes/api.collect'
 import { Route as ApiHealthRouteImport } from './routes/api.health'
 import { Route as ApiNowRouteImport } from './routes/api.now'
+import { Route as CitiesIndexRouteImport } from './routes/cities.index'
 import { Route as CitiesSlugRouteImport } from './routes/cities.$slug'
 import { Route as FloodsIndexRouteImport } from './routes/floods.index'
 import { Route as FloodsDayRouteImport } from './routes/floods.$day'
@@ -32,6 +34,11 @@ const AboutRoute = AboutRouteImport.update({
   path: '/about',
   getParentRoute: () => rootRouteImport,
 } as any)
+const SitemapDotxmlRoute = SitemapDotxmlRouteImport.update({
+  id: '/sitemap.xml',
+  path: '/sitemap.xml',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiCollectRoute = ApiCollectRouteImport.update({
   id: '/api/collect',
   path: '/api/collect',
@@ -45,6 +52,11 @@ const ApiHealthRoute = ApiHealthRouteImport.update({
 const ApiNowRoute = ApiNowRouteImport.update({
   id: '/api/now',
   path: '/api/now',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const CitiesIndexRoute = CitiesIndexRouteImport.update({
+  id: '/cities/',
+  path: '/cities/',
   getParentRoute: () => rootRouteImport,
 } as any)
 const CitiesSlugRoute = CitiesSlugRouteImport.update({
@@ -86,11 +98,13 @@ const ApiStationsIdRoute = ApiStationsIdRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/about': typeof AboutRoute
+  '/sitemap.xml': typeof SitemapDotxmlRoute
   '/api/collect': typeof ApiCollectRoute
   '/api/health': typeof ApiHealthRoute
   '/api/now': typeof ApiNowRoute
   '/cities/$slug': typeof CitiesSlugRoute
   '/floods/$day': typeof FloodsDayRoute
+  '/cities/': typeof CitiesIndexRoute
   '/floods/': typeof FloodsIndexRoute
   '/api/cities/$slug': typeof ApiCitiesSlugRoute
   '/api/floods/$day': typeof ApiFloodsDayRoute
@@ -100,11 +114,13 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/about': typeof AboutRoute
+  '/sitemap.xml': typeof SitemapDotxmlRoute
   '/api/collect': typeof ApiCollectRoute
   '/api/health': typeof ApiHealthRoute
   '/api/now': typeof ApiNowRoute
   '/cities/$slug': typeof CitiesSlugRoute
   '/floods/$day': typeof FloodsDayRoute
+  '/cities': typeof CitiesIndexRoute
   '/floods': typeof FloodsIndexRoute
   '/api/cities/$slug': typeof ApiCitiesSlugRoute
   '/api/floods/$day': typeof ApiFloodsDayRoute
@@ -115,11 +131,13 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/about': typeof AboutRoute
+  '/sitemap.xml': typeof SitemapDotxmlRoute
   '/api/collect': typeof ApiCollectRoute
   '/api/health': typeof ApiHealthRoute
   '/api/now': typeof ApiNowRoute
   '/cities/$slug': typeof CitiesSlugRoute
   '/floods/$day': typeof FloodsDayRoute
+  '/cities/': typeof CitiesIndexRoute
   '/floods/': typeof FloodsIndexRoute
   '/api/cities/$slug': typeof ApiCitiesSlugRoute
   '/api/floods/$day': typeof ApiFloodsDayRoute
@@ -131,11 +149,13 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/about'
+    | '/sitemap.xml'
     | '/api/collect'
     | '/api/health'
     | '/api/now'
     | '/cities/$slug'
     | '/floods/$day'
+    | '/cities/'
     | '/floods/'
     | '/api/cities/$slug'
     | '/api/floods/$day'
@@ -145,11 +165,13 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/about'
+    | '/sitemap.xml'
     | '/api/collect'
     | '/api/health'
     | '/api/now'
     | '/cities/$slug'
     | '/floods/$day'
+    | '/cities'
     | '/floods'
     | '/api/cities/$slug'
     | '/api/floods/$day'
@@ -159,11 +181,13 @@ export interface FileRouteTypes {
     | '__root__'
     | '/'
     | '/about'
+    | '/sitemap.xml'
     | '/api/collect'
     | '/api/health'
     | '/api/now'
     | '/cities/$slug'
     | '/floods/$day'
+    | '/cities/'
     | '/floods/'
     | '/api/cities/$slug'
     | '/api/floods/$day'
@@ -174,11 +198,13 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AboutRoute: typeof AboutRoute
+  SitemapDotxmlRoute: typeof SitemapDotxmlRoute
   ApiCollectRoute: typeof ApiCollectRoute
   ApiHealthRoute: typeof ApiHealthRoute
   ApiNowRoute: typeof ApiNowRoute
   CitiesSlugRoute: typeof CitiesSlugRoute
   FloodsDayRoute: typeof FloodsDayRoute
+  CitiesIndexRoute: typeof CitiesIndexRoute
   FloodsIndexRoute: typeof FloodsIndexRoute
   ApiCitiesSlugRoute: typeof ApiCitiesSlugRoute
   ApiFloodsDayRoute: typeof ApiFloodsDayRoute
@@ -202,6 +228,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AboutRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/sitemap.xml': {
+      id: '/sitemap.xml'
+      path: '/sitemap.xml'
+      fullPath: '/sitemap.xml'
+      preLoaderRoute: typeof SitemapDotxmlRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/collect': {
       id: '/api/collect'
       path: '/api/collect'
@@ -221,6 +254,13 @@ declare module '@tanstack/react-router' {
       path: '/api/now'
       fullPath: '/api/now'
       preLoaderRoute: typeof ApiNowRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/cities/': {
+      id: '/cities/'
+      path: '/cities'
+      fullPath: '/cities/'
+      preLoaderRoute: typeof CitiesIndexRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/cities/$slug': {
@@ -278,11 +318,13 @@ declare module '@tanstack/react-router' {
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AboutRoute: AboutRoute,
+  SitemapDotxmlRoute: SitemapDotxmlRoute,
   ApiCollectRoute: ApiCollectRoute,
   ApiHealthRoute: ApiHealthRoute,
   ApiNowRoute: ApiNowRoute,
   CitiesSlugRoute: CitiesSlugRoute,
   FloodsDayRoute: FloodsDayRoute,
+  CitiesIndexRoute: CitiesIndexRoute,
   FloodsIndexRoute: FloodsIndexRoute,
   ApiCitiesSlugRoute: ApiCitiesSlugRoute,
   ApiFloodsDayRoute: ApiFloodsDayRoute,

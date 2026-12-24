@@ -1,5 +1,6 @@
 import {
   Alert,
+  Anchor,
   Box,
   Button,
   Group,
@@ -19,6 +20,7 @@ import {
   WarningCircleIcon,
   WarningIcon,
 } from "@phosphor-icons/react";
+import { Link } from "@tanstack/react-router";
 import { type ReactNode, useEffect, useRef } from "react";
 import { AREA_COLOR, AREA_OPACITY, WHOLE_CITY } from "~/features/floods/areas";
 import { FloodList } from "~/features/floods/components/FloodList";
@@ -36,6 +38,7 @@ import { levelsProblem } from "~/features/levels/text";
 import { WarningList } from "~/features/warnings/components/WarningList";
 import { warningsLine } from "~/features/warnings/text";
 import { shortMoment } from "~/lib/dates";
+import { type City, citySlug } from "~/features/area/cities";
 import { RegionSelect } from "~/features/area/components/RegionSelect";
 import { hasFloods, inScope, warningsAt } from "~/features/area/scope";
 import { type Scope, scopePhrase } from "~/features/area/regions";
@@ -146,6 +149,8 @@ type Props = {
   /** The chosen flood, shown above them. */
   chosenFlood: Flood | undefined;
   search: ReactNode;
+  /** The city picked in the search. */
+  city: City | undefined;
   /** From `cityNote`, after a city was picked in the search. */
   cityNote: string | null;
   showLevels: boolean;
@@ -346,6 +351,7 @@ export function RainPanel({
   window: w,
   onWindowChange,
   search,
+  city,
   cityNote,
   nearMe,
   nearOpen,
@@ -495,6 +501,25 @@ export function RainPanel({
                     </Text>
                   )}
                 </div>
+                {/* Never beside what is near the visitor. */}
+                {city && !nearOpen && (
+                  <Anchor
+                    size="sm"
+                    display="block"
+                    mt="xs"
+                    // On hover, a preload would tell the server which city.
+                    renderRoot={(p) => (
+                      <Link
+                        {...p}
+                        to="/cities/$slug"
+                        params={{ slug: citySlug(city.name) }}
+                        preload={false}
+                      />
+                    )}
+                  >
+                    Ver a página de {city.name}
+                  </Anchor>
+                )}
               </div>
               {nearMe(above.length > 0 && <Stack gap="sm">{above}</Stack>)}
               {data.warnings && (
