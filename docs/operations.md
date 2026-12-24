@@ -25,16 +25,17 @@ To undo a release, use Vercel's instant rollback to the previous deployment. Old
 
 ## When something fails
 
-| You see                                      | It means                                                                   | Do                                                                                  |
-| -------------------------------------------- | -------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
-| `/api/collect` answers 502                   | At least one source failed. The others were stored                         | Look for "collection failed" in the logs. A single failure usually clears by itself |
-| `/api/collect` answers 401                   | `CRON_SECRET` is missing or differs                                        | Set it in Vercel and deploy again                                                   |
-| 503, or `"mongo": "error"`                   | MongoDB can't be reached                                                   | Check Atlas, its network access list and `MONGODB_URI`                              |
-| One source keeps failing                     | It is down, or its format changed. The app shows its last data and its age | Compare a real response with the feature's `fixtures/`                              |
-| "malformed", "CGE: …" or a Zod error in logs | The source's format changed                                                | Add the new response as a fixture, then change the parser                           |
-| A day of the flood history stays unread      | CGE failed for that day. It is tried again after 24 hours                  | Read `failedAt` in `floodDays`, and the logs                                        |
+| You see                                      | It means                                                                                                     | Do                                                                                             |
+| -------------------------------------------- | ------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------- |
+| `/api/collect` answers 502                   | At least one source failed. The others were stored                                                           | Look for "collection failed" in the logs. A single failure usually clears by itself            |
+| `/api/collect` answers 401                   | `CRON_SECRET` is missing or differs                                                                          | Set it in Vercel and deploy again                                                              |
+| 503, or `"mongo": "error"`                   | MongoDB can't be reached                                                                                     | Check Atlas, its network access list and `MONGODB_URI`                                         |
+| One source keeps failing                     | It is down, or its format changed. The app shows its last data, and says that it is old or may be incomplete | Compare a real response with the feature's `fixtures/`                                         |
+| "malformed", "CGE: …" or a Zod error in logs | The source's format changed                                                                                  | Add the new response as a fixture, then change the parser                                      |
+| `CGE: unknown district` in logs              | The read worked, but floods in that district have no place on the map                                        | Add the name to `DISTRICT_ALIASES` in `src/features/floods/place.ts` and raise `PLACE_VERSION` |
+| A day of the flood history stays unread      | CGE failed for that day. It is tried again after 24 hours                                                    | Read `failedAt` in `floodDays`, and the logs                                                   |
 
-The last error of each source is also in the `sources` collection, in `lastError`.
+The last error of each source is also in the `sources` collection, in `lastError`. Some, such as "not read, out of time", are only there.
 
 ## Rebuilding generated files
 
