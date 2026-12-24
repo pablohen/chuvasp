@@ -1,6 +1,6 @@
 # ChuvaSP
 
-Live map of rain, river levels and official warnings in the São Paulo metro area. Measurements come from the automatic stations published by SIBH (SP Águas), and warnings from INMET and Cemaden. A sibling of FocosBR, which does the same for fire hotspots.
+Live map of rain, river levels, official warnings and flooded streets in the São Paulo metro area. Measurements come from the automatic stations published by SIBH (SP Águas), warnings from INMET and Cemaden, and flooded streets from CGE, the city's emergency centre. A sibling of FocosBR, which does the same for fire hotspots.
 
 Built with TanStack Start, Mantine, MapLibre GL and MongoDB, on Bun.
 
@@ -10,12 +10,13 @@ Built with TanStack Start, Mantine, MapLibre GL and MongoDB, on Bun.
 - Where it rained most, and the stations nearest to you. Your location never leaves the browser.
 - Whether about 220 river stations are rising, steady or falling. The app never judges flood risk.
 - INMET and Cemaden warnings about rain, floods and landslides. INMET warnings about heat, cold, frost and dry air are left out.
+- Flooded streets reported by CGE in the city of São Paulo: which are still active, which can't be crossed, and when they ended.
+- The flood history since 1 January 2025, day by day, with the streets reported most often.
+- An optional layer with the city's estimate of what a once-in-100-years rain would flood.
 - A station's last 24 hours.
 - A search for stations, rivers and cities, which also stays in the browser.
 - Stations that sent nothing, drawn differently from stations that measured no rain.
 - How old the data is, and whether the last collection failed.
-
-Flooded streets are planned: see the [design](docs/superpowers/specs/2026-12-22-chuvasp-design.md).
 
 ## Data licences
 
@@ -29,7 +30,11 @@ Two other sets of files are adapted from [GeoSampa](https://geosampa.prefeitura.
 ## Limits
 
 - Readings are automatic and unvalidated. This is not an emergency service: in Brazil, call Defesa Civil at 199.
-- The sources' APIs are undocumented and can change without notice.
+- Flooded streets cover only the city of São Paulo, and only what CGE was told. A street that isn't listed may be flooded too.
+- CGE gives street names, not coordinates. Some floods appear as a line along the street, and some only in the list.
+- The estimated flood areas cover only the river basins studied so far. They don't show where it is flooded now.
+- The flood history fills itself in after the first deploy, over about 30 hours.
+- The sources' APIs and pages are undocumented and can change without notice.
 - Data is collected every 15 minutes, so the map can lag a sudden storm.
 
 ## Run it
