@@ -57,6 +57,18 @@ function rank(name: string, query: string): number {
   return name.includes(` ${query}`) ? 1 : 2;
 }
 
+/** Also finds "F-36" from "f36", and "d'Oeste" from "doeste". */
+const searchText = (name: string) =>
+  `${normalize(name)} ${normalize(name.replace(/[^\p{L}\p{M}\p{N}\s]/gu, ""))}`;
+
+/** For the list of cities: any text will do, and none matches them all. */
+export function isCityMatch(name: string, query: string): boolean {
+  const text = searchText(name);
+  return normalize(query)
+    .split(" ")
+    .every((word) => text.includes(word));
+}
+
 /** The items with every word of the query in their name or city, best first. */
 export function matchItems(
   items: SearchItem[],
@@ -70,8 +82,7 @@ export function matchItems(
     .flatMap((item) => {
       const name = normalize(item.name);
       const city = item.kind === "city" ? "" : normalize(item.city);
-      // The last part finds "F-36" from "f36".
-      const text = `${name} ${city} ${normalize(item.name.replace(/[^\p{L}\p{M}\p{N}\s]/gu, ""))}`;
+      const text = `${searchText(item.name)} ${city}`;
       return words.every((word) => text.includes(word))
         ? [{ item, rank: rank(name, wanted) }]
         : [];

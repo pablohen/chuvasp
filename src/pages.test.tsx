@@ -18,6 +18,7 @@ import { createServerEntry } from "@tanstack/react-start/server";
 import { renderToStaticMarkup } from "react-dom/server";
 import { CITIES, citySlug } from "~/features/area/cities";
 import { REGIONS } from "~/features/area/regions";
+import { CityGroups } from "~/features/city/components/CityIndex";
 import { floodDayQuery } from "~/features/floods/use-flood-history";
 import { getRouter } from "./router";
 import { Route as AboutRoute } from "./routes/about";
@@ -138,6 +139,32 @@ describe("/cities", () => {
     expect(html.match(/href="\/cities\/[^"]+"/g)).toHaveLength(645);
   });
 
+  it("has a search box, and shows every city until it is used", async () => {
+    const html = await load();
+    expect(html).toMatch(/<input[^>]*aria-label="Buscar cidade"/);
+    expect(html).not.toContain("Nenhuma cidade");
+  });
+
+  it("keeps only the cities that match, under their regions", async () => {
+    const router = routerAt("/cities");
+    await router.load();
+    const html = (query: string) =>
+      renderToStaticMarkup(
+        <MantineProvider>
+          <RouterContextProvider router={router}>
+            <CityGroups query={query} />
+          </RouterContextProvider>
+        </MantineProvider>,
+      );
+    const found = html("sao jose do rio");
+    expect(
+      [...found.matchAll(/href="\/cities\/([^"]+)"/g)].map((m) => m[1]).sort(),
+    ).toEqual(["sao-jose-do-rio-pardo", "sao-jose-do-rio-preto"]);
+    expect(found.match(/<h2/g)).toHaveLength(2);
+    expect(html("xyz")).toContain("Nenhuma cidade encontrada para");
+    expect(html("xyz")).not.toContain("<h2");
+  });
+
   it("is kept by the CDN for a day, and asked for again by browsers", () => {
     const headers = CitiesRoute.options.headers as unknown as () => object;
     expect(headers()).toEqual({
@@ -158,6 +185,29 @@ describe("/cities", () => {
 });
 
 describe("every page", () => {
+  it("has the cities, the floods and the about page in its menu", async () => {
+    for (const path of ["/", "/cities", "/floods", "/about"]) {
+      const router = routerAt(path);
+      await router.load();
+      const html = renderToStaticMarkup(<RouterProvider router={router} />);
+      const nav = html.match(/<nav[^>]*aria-label="Páginas".*?<\/nav>/s)?.[0];
+      expect([
+        path,
+        [...(nav ?? "").matchAll(/href="([^"]+)"[^>]*>([^<]+)</g)].map((m) => [
+          m[1],
+          m[2],
+        ]),
+      ]).toEqual([
+        path,
+        [
+          ["/cities", "Cidades"],
+          ["/floods", "Alagamentos"],
+          ["/about", "Sobre"],
+        ],
+      ]);
+    }
+  });
+
   /** What the route itself puts in the head, for an address with a query. */
   const heads = async (path: string) => {
     const router = routerAt(path);

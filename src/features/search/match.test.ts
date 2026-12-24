@@ -2,6 +2,7 @@ import { describe, expect, it } from "bun:test";
 import type { LevelStation, Station } from "../rain/schemas";
 import {
   cityNote,
+  isCityMatch,
   isSearchable,
   matchItems,
   type SearchItem,
@@ -201,5 +202,30 @@ describe("stationPatch", () => {
       station: "2",
       levels: true,
     });
+  });
+});
+
+describe("isCityMatch", () => {
+  it("finds a city by any part of its name, without accents", () => {
+    for (const [name, query] of [
+      ["São Paulo", "sao pau"],
+      ["São Paulo", "PAULO"],
+      ["Santa Bárbara d'Oeste", "doeste"],
+      ["Santa Bárbara d'Oeste", "barbara d'oeste"],
+      ["Embu-Guaçu", "embu guacu"],
+      ["Itu", "i"],
+    ] as const)
+      expect([name, query, isCityMatch(name, query)]).toEqual([
+        name,
+        query,
+        true,
+      ]);
+    expect(isCityMatch("Campinas", "sao")).toBe(false);
+    expect(isCityMatch("São Paulo", "sao jose")).toBe(false);
+  });
+
+  it("keeps every city while there is nothing to search for", () => {
+    expect(isCityMatch("Itu", "")).toBe(true);
+    expect(isCityMatch("Itu", " - ")).toBe(true);
   });
 });
