@@ -88,7 +88,7 @@ Response types come from the Zod schemas in `src/features/rain/schemas.ts`, `src
 
 ### City pages
 
-The city page is the only one with a loader, so that search engines get the data in the HTML. The CDN keeps that HTML for 3 minutes, and a browser can restore it hours later, so the page fetches `/api/cities/:slug` once on mount, then every 3 minutes while visible, and when the tab is shown again with data older than that. With the shared copy, a page can be about 4 minutes behind the database. Until it has mounted, ages are counted from `generatedAt`, so the server and the browser render the same. When the database can't be read, the page answers 503, says so and isn't cached. A slug with accents or capitals redirects to the right one.
+The city page is the only one with a loader, so that search engines get the data in the HTML. The CDN keeps that HTML for 3 minutes, and a browser can restore it hours later, so the page fetches `/api/cities/:slug` once on mount, then every 3 minutes while visible, and when the tab is shown again with data older than that. With the shared copy, a page can be about 4 minutes behind the database. An answer older than what the page already shows, by `generatedAt`, is ignored. Until it has mounted, ages are counted from `generatedAt`, so the server and the browser render the same. When the database can't be read, the page answers 503, says so and isn't cached. A slug with accents or capitals redirects to the right one.
 
 Long lists show 10 stations, or every rising river if there are more, and fold the rest away. The summary says how many of the hidden rain stations have no data.
 

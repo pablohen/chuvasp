@@ -289,6 +289,44 @@ describe("useCity", () => {
     expect(answers).toHaveLength(2);
   });
 
+  it("never goes back to older data, and doesn't call it a failure", async () => {
+    await mount(readAt(NOW, 7));
+    await answer(Response.json(readAt(NOW - 120_000, 3)));
+    const kept = () => {
+      expect(text(last())).toContain("|7 mm|");
+      expect(text(last())).not.toContain("|3 mm|");
+      expect(last().error).toBeNull();
+      expect(text(last())).not.toContain("falhou");
+    };
+    kept();
+    // The next refresh comes when it would have anyway.
+    setSystemTime(new Date(NOW + 170_000));
+    await comeBack();
+    expect(answers).toHaveLength(1);
+    setSystemTime(new Date(NOW + 181_000));
+    await comeBack();
+    expect(answers).toHaveLength(2);
+    await answer(Response.json(readAt(NOW - 60_000, 3)));
+    kept();
+    setSystemTime(new Date(NOW + 362_000));
+    await comeBack();
+    await answer(Response.json(readAt(NOW + 300_000, 4)));
+    expect(text(last())).toContain("|4 mm|");
+  });
+
+  it("goes on counting the age of data it keeps, with a slow clock", async () => {
+    const read = NOW + HOUR;
+    await mount(readAt(read, 7));
+    await answer(Response.json(readAt(read - 60_000, 3)));
+    setSystemTime(new Date(NOW + 181_000));
+    await comeBack();
+    await answer(Response.json(readAt(read - 60_000, 3)));
+    await act(async () => {
+      page.dispatchEvent(new Event("visibilitychange"));
+    });
+    expect(last().nowMs).toBe(read + 181_000);
+  });
+
   it("asks again every 3 minutes", async () => {
     await mount(readAt(NOW, 7));
     // Query starts no timer without a browser, so only what it was told.

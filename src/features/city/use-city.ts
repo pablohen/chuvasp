@@ -29,6 +29,9 @@ export const cityNow = (
     ? Date.parse(generatedAt)
     : Math.max(browserMs, serverTime(generatedAt, receivedMs, browserMs));
 
+/** `receivedMs` is by the browser's clock; null for the loader's data. */
+type Shown = { city: CityResponse; receivedMs: number | null };
+
 /**
  * The loader's data, asked for again on mount and then every 3 minutes while
  * the tab is visible.
@@ -36,15 +39,24 @@ export const cityNow = (
 export function useCity(slug: string, initial: CityResponse | null) {
   const query = useQuery({
     queryKey: ["city", slug],
-    queryFn: ({ signal }) => fetchCity(slug, signal),
-    initialData: initial ?? undefined,
+    queryFn: async ({ signal, client, queryKey }): Promise<Shown> => {
+      const city = await fetchCity(slug, signal);
+      const shown = client.getQueryData<Shown>(queryKey);
+      // The CDN's answer may be older than the page: going back could hide a
+      // warning that has just begun.
+      return shown && shown.city.generatedAt > city.generatedAt
+        ? shown
+        : { city, receivedMs: Date.now() };
+    },
+    initialData: initial ? { city: initial, receivedMs: null } : undefined,
     initialDataUpdatedAt: FROM_PAGE,
     refetchInterval: REFRESH_MS,
     staleTime: REFRESH_MS,
     // One, as in `useNow`: the server already waits 5 s for the database.
     retry: 1,
   });
-  const { data, dataUpdatedAt, refetch } = query;
+  const { refetch } = query;
+  const data = query.data?.city;
 
   const [clock, setClock] = useState<{ mounted: number; now: number } | null>(
     null,
@@ -71,8 +83,7 @@ export function useCity(slug: string, initial: CityResponse | null) {
 
   // Only a try the visitor asked for shows as one, never an automatic refresh.
   const [asked, setAsked] = useState(false);
-  const received =
-    dataUpdatedAt === FROM_PAGE ? (clock?.mounted ?? 0) : dataUpdatedAt;
+  const received = query.data?.receivedMs ?? clock?.mounted ?? 0;
   return {
     data,
     /** With data, the last refresh failed. */
