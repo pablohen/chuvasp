@@ -612,6 +612,24 @@ describe.skipIf(!process.env.MONGODB_TEST_URI)("collectFloods", () => {
     });
   });
 
+  it("takes an old copy of a past day, if it was made after that day", async () => {
+    const { fetcher } = cge();
+    /** AT is 17 hours into the day: 41 after the end of the 14th. */
+    const copies: Record<string, number> = { "14": 40, "13": 66 };
+    const cached = (async (url: string) => {
+      const res = await fetcher(url);
+      const day = new URL(url).searchParams.get("dataBusca")?.slice(0, 2) ?? "";
+      const hours = copies[day];
+      if (hours) res.headers.set("Age", String(hours * 3600));
+      return res;
+    }) as unknown as typeof fetch;
+    expect((await collectFloods(db, AT, cached)).ok).toBe(true);
+    const days = db.collection<FloodDayDoc>("floodDays");
+    expect((await days.findOne({ _id: "2026-12-14" }))?.readAt).toEqual(AT);
+    // Made an hour before the 13th ended: its last floods may be missing.
+    expect((await days.findOne({ _id: "2026-12-13" }))?.readAt).toBeNull();
+  });
+
   describe("when CGE is slow", () => {
     const MORNING = new Date("2026-12-16T03:15:00Z");
     const YESTERDAY = "2026-12-15";

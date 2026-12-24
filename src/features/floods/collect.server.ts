@@ -34,8 +34,8 @@ export type FloodDayDoc = {
   failedAt: Date | null;
 };
 
-/** CGE answers through a cache. In seconds, as old as the map calls stale. */
-const MAX_AGE_S = 45 * 60;
+/** CGE answers through a cache. As old as the map calls stale. */
+const MAX_AGE_MS = 45 * 60_000;
 const FILL_PER_RUN = 6;
 const RETRY_MS = DAY_MS;
 /**
@@ -191,7 +191,10 @@ export async function collectFloods(
         `CGE ${day}`,
         fetcher,
         attempts,
-        MAX_AGE_S,
+        // An older day is settled: any copy made after it ended will do.
+        (day >= yesterday
+          ? MAX_AGE_MS
+          : now.getTime() - startOf(day).getTime() - DAY_MS) / 1000,
       );
       floods = parseFloods(page, day);
     } catch (error) {
