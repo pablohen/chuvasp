@@ -4,6 +4,7 @@ import { shortMoment } from "~/lib/dates";
 import { floodPhase } from "./active";
 import { dayOf } from "./days";
 import type { FloodIcon } from "./icons";
+import type { FloodRain } from "./rain";
 
 /** Always beside the list: a street missing from it may still be flooded. */
 export const COVERAGE =
@@ -26,6 +27,18 @@ export const UNPLACED = "Sem local no mapa";
 
 const BRT = { timeZone: "America/Sao_Paulo" } as const;
 const CLOCK = new Intl.DateTimeFormat("pt-BR", { ...BRT, timeStyle: "short" });
+
+/** "8:31". */
+const SHORT_CLOCK = new Intl.DateTimeFormat("pt-BR", {
+  ...BRT,
+  hour: "numeric",
+  minute: "2-digit",
+});
+const MM = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 1 });
+const KM = new Intl.NumberFormat("pt-BR", {
+  minimumFractionDigits: 1,
+  maximumFractionDigits: 1,
+});
 
 /** "às 17:16", or "em 15 de dez., 17:16" on another day. */
 function moment(iso: string, nowMs: number): string {
@@ -53,6 +66,30 @@ export function whereText({ reference, direction }: Flood): string {
   ]
     .filter(Boolean)
     .join(" · ");
+}
+
+/** Above a day's list when any flood has rain. */
+export const RAIN_NOTE = "Chuva medida em uma estação próxima, não na rua.";
+export const RAIN_NOT_READ = "Ainda não há dados de chuva para este dia.";
+
+/** The rain at a gauge near the flood, around its start. */
+export function floodRainText(
+  { station, km, from, to, mm }: FloodRain,
+  precision: "intersection" | "street",
+): string {
+  const clock = (iso: string) => SHORT_CLOCK.format(new Date(iso));
+  const when = `Entre ${clock(from)} e ${clock(to)}`;
+  // Along a street, the distance is to its nearest point.
+  const street = precision === "street";
+  const away =
+    km < 0.1
+      ? street
+        ? "perto dessa rua"
+        : "a menos de 100 m"
+      : `a ${KM.format(km)} km${street ? " ou mais" : ""}`;
+  return mm === 0
+    ? `${when}, a estação ${station}, ${away}, não registrou chuva.`
+    : `${when}, choveu ${MM.format(mm)} mm na estação ${station}, ${away}.`;
 }
 
 export const unplacedText = (count: number) =>

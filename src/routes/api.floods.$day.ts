@@ -26,7 +26,8 @@ export const Route = createFileRoute("/api/floods/$day")({
         try {
           const found = await loadFloodDay(await getDb(), day, now);
           // A day still to be read, or read again, would otherwise say so long
-          // after that. A settled one changes only when `PLACE_VERSION` does.
+          // after that. A settled one changes only when its rain is worked out,
+          // or with `PLACE_VERSION`: an hour late will do.
           const fresh =
             found.readAt === null ||
             readEarly(day, found.readAt) ||

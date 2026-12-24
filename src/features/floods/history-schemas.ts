@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { FloodSchema } from "~/features/rain/schemas";
+import type { FloodRain } from "./rain";
 
 const count = z.number().int().nonnegative();
 
@@ -26,6 +27,15 @@ export const FloodHistoryResponseSchema = z.object({
 });
 export type FloodHistoryResponse = z.infer<typeof FloodHistoryResponseSchema>;
 
+/** See `FloodRain`. */
+export const FloodRainSchema: z.ZodType<FloodRain> = z.object({
+  station: z.string(),
+  km: z.number().nonnegative(),
+  from: z.iso.datetime(),
+  to: z.iso.datetime(),
+  mm: z.number().nonnegative(),
+});
+
 /** GET /api/floods/:day. */
 export const FloodDayResponseSchema = z.object({
   day: z.iso.date(),
@@ -39,5 +49,10 @@ export const FloodDayResponseSchema = z.object({
   items: z.array(FloodSchema),
   /** For today only: how many of yesterday's floods CGE hasn't closed. */
   openBefore: count.optional(),
+  /**
+   * The rain measured near each flood, by its id. Missing until it was worked
+   * out; a flood that isn't in it has no gauge to speak for it.
+   */
+  rain: z.record(z.string(), FloodRainSchema).optional(),
 });
 export type FloodDayResponse = z.infer<typeof FloodDayResponseSchema>;

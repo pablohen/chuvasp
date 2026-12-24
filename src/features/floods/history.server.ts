@@ -4,6 +4,7 @@ import { isShown } from "./active";
 import { DAY_MS, dayOf, FIRST_DAY } from "./days";
 import type { FloodDayResponse, FloodHistoryResponse } from "./history-schemas";
 import { normalizeStreet } from "./names";
+import { type FloodRainDoc, RAIN_VERSION } from "./rain.server";
 import { currentFloods, isCurrent, toFlood } from "./stored.server";
 
 const TOP_STREETS = 20;
@@ -157,14 +158,21 @@ export async function loadFloodDay(
     .collection<FloodDayDoc>("floodDays")
     .findOne({ _id: day });
   if (!read?.readAt) return { ...base, readAt: null, items: [] };
-  const docs = await db
-    .collection<FloodDoc>("floods")
-    .find(currentFloods(day, read.readAt))
-    .sort({ startsAt: 1, street: 1, _id: 1 })
-    .toArray();
+  const [docs, rain] = await Promise.all([
+    db
+      .collection<FloodDoc>("floods")
+      .find(currentFloods(day, read.readAt))
+      .sort({ startsAt: 1, street: 1, _id: 1 })
+      .toArray(),
+    db.collection<FloodRainDoc>("floodRain").findOne({ _id: day }),
+  ]);
   return {
     ...base,
     readAt: read.readAt.toISOString(),
     items: docs.map(toFlood),
+    // Worked out for another read, it may be about other places or times; by
+    // older rules, it may be wrong.
+    ...(rain?.floodsReadAt?.getTime() === read.readAt.getTime() &&
+      rain.version >= RAIN_VERSION && { rain: rain.items }),
   };
 }
