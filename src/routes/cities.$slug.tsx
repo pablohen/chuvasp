@@ -25,7 +25,7 @@ export const Route = createFileRoute("/cities/$slug")({
   },
   headers: ({ loaderData }) => ({
     "Cache-Control": loaderData
-      ? "public, max-age=0, s-maxage=60, stale-while-revalidate=60"
+      ? "public, max-age=0, s-maxage=180, stale-while-revalidate=60"
       : "no-store",
   }),
   head: ({ params: { slug } }) => {

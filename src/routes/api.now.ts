@@ -10,12 +10,16 @@ export const Route = createFileRoute("/api/now")({
     handlers: {
       GET: async ({ request }) => {
         const { getDb } = await import("~/lib/db.server");
-        const { buildNow } = await import("~/features/rain/now.server");
+        const { buildNow, loadState } =
+          await import("~/features/rain/now.server");
         const query = new URL(request.url).searchParams;
-        const area = query.get("area") === "state" ? "state" : "metro";
         try {
+          const db = await getDb();
+          const now = new Date();
           return Response.json(
-            await buildNow(await getDb(), new Date(), area),
+            query.get("area") === "state"
+              ? await loadState(db, now)
+              : await buildNow(db, now, "metro"),
             {
               headers: {
                 "Cache-Control":

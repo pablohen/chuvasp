@@ -91,7 +91,8 @@ describe.skipIf(!process.env.MONGODB_TEST_URI)("loadMonths", () => {
     expect(await load(now)).toHaveLength(1);
     await db.collection("rainMonths").deleteMany({});
     await store(doc("2026-11", 30, [["campinas", 26]]));
-    expect(await load(now)).toBeUndefined();
+    // The copy that requests share lasts 60 s.
+    expect(await load(new Date(now.getTime() + 60_000))).toBeUndefined();
   });
 
   it("gives this month, then the last one, with these stations only", async () => {

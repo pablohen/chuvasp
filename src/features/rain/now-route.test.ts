@@ -66,6 +66,17 @@ describe("GET /api/now", () => {
           const body = NowResponseSchema.parse(await res.json());
           expect(body.stations).toHaveLength(count);
         }
+        // The state's answer is shared for 60 s; the other one is read anew.
+        await db
+          .collection<StationDoc>("stations")
+          .insertOne(station("3", "Osasco"));
+        for (const [query, count] of [
+          ["", 2],
+          ["?area=state", 2],
+        ] as const) {
+          const body = NowResponseSchema.parse(await (await get(query)).json());
+          expect(body.stations).toHaveLength(count);
+        }
       } finally {
         await db.dropDatabase();
       }

@@ -4,8 +4,8 @@ import { serverTime } from "~/lib/server-time";
 import { fetchCity } from "./load";
 import type { CityResponse } from "./schemas";
 
-/** As long as the browser keeps a response. */
-const REFRESH_MS = 60_000;
+/** As often as the map; the sources are read every 15 minutes. */
+const REFRESH_MS = 180_000;
 const TICK_MS = 30_000;
 /**
  * When the page's own data arrived: long ago, so that it is asked for again at
@@ -30,8 +30,8 @@ export const cityNow = (
     : Math.max(browserMs, serverTime(generatedAt, receivedMs, browserMs));
 
 /**
- * The loader's data, asked for again on mount and then every minute while the
- * tab is visible.
+ * The loader's data, asked for again on mount and then every 3 minutes while
+ * the tab is visible.
  */
 export function useCity(slug: string, initial: CityResponse | null) {
   const query = useQuery({

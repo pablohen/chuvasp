@@ -7,7 +7,11 @@ import {
   setSystemTime,
 } from "bun:test";
 import { MantineProvider } from "@mantine/core";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import {
+  focusManager,
+  QueryClient,
+  QueryClientProvider,
+} from "@tanstack/react-query";
 import {
   createMemoryHistory,
   RouterContextProvider,
@@ -265,6 +269,38 @@ describe("useCity", () => {
     });
     expect(text(last())).toContain(OLD_NOTE);
     expect(answers).toHaveLength(asked + 1);
+  });
+
+  /** Shows the tab again, as the browser tells the page. */
+  const comeBack = () =>
+    act(async () => {
+      scope.document = { visibilityState: "visible" };
+      try {
+        focusManager.setFocused(false);
+        focusManager.setFocused(true);
+      } finally {
+        delete scope.document;
+        focusManager.setFocused(undefined);
+      }
+    });
+
+  it("asks again in a tab shown again, once its data is 3 minutes old", async () => {
+    await mount(readAt(NOW, 7));
+    await answer(Response.json(readAt(NOW, 7)));
+    expect(answers).toHaveLength(1);
+    setSystemTime(new Date(NOW + 170_000));
+    await comeBack();
+    expect(answers).toHaveLength(1);
+    setSystemTime(new Date(NOW + 181_000));
+    await comeBack();
+    expect(answers).toHaveLength(2);
+  });
+
+  it("asks again every 3 minutes", async () => {
+    await mount(readAt(NOW, 7));
+    // Query starts no timer without a browser, so only what it was told.
+    const [observer] = client.getQueryCache().getAll()[0]?.observers ?? [];
+    expect(observer?.options.refetchInterval).toBe(180_000);
   });
 
   it("moves the time on when the tab is shown again", async () => {

@@ -26,7 +26,7 @@ export const Route = createFileRoute("/api/cities/$slug")({
           return Response.json(
             await loadCity(await getDb(), city, new Date()),
             {
-              headers: { "Cache-Control": "public, max-age=60, s-maxage=60" },
+              headers: { "Cache-Control": "public, max-age=60, s-maxage=180" },
             },
           );
         } catch (err) {

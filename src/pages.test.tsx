@@ -220,12 +220,12 @@ describe("/cities/$slug", () => {
     expect(enter("nada")?.isNotFound).toBe(true);
   });
 
-  it("is cached for a minute, but never without data", () => {
+  it("is cached for 3 minutes, but never without data", () => {
     const headers = CityRoute.options.headers as unknown as (ctx: {
       loaderData: unknown;
     }) => Record<string, string>;
     expect(headers({ loaderData: {} })["Cache-Control"]).toBe(
-      "public, max-age=0, s-maxage=60, stale-while-revalidate=60",
+      "public, max-age=0, s-maxage=180, stale-while-revalidate=60",
     );
     for (const loaderData of [null, undefined])
       expect(headers({ loaderData })["Cache-Control"]).toBe("no-store");
