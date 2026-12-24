@@ -2,7 +2,7 @@
 
 Guidance for AI coding agents (and humans) working in this repository.
 
-ChuvaSP is a TanStack Start app on Bun that maps rain, river levels and official warnings in the state of São Paulo, and flooded streets in its capital. A Vercel Schedule calls `POST /api/collect` every 15 minutes, which stores one snapshot in MongoDB. The browser polls `GET /api/now` and does all the filtering. `/floods` and `/floods/:day` read the flood history from `/api/floods`.
+ChuvaSP is a TanStack Start app on Bun that maps rain, river levels and official warnings in the state of São Paulo, and flooded streets in its capital. A Vercel Schedule calls `POST /api/collect` every 15 minutes, which stores one snapshot in MongoDB. The browser polls `GET /api/now` and does all the filtering. `/cities/:slug` pages are rendered on the server, then refreshed from `/api/cities/:slug`. `/floods` and `/floods/:day` read the flood history from `/api/floods`.
 
 Read before changing: [architecture](docs/architecture.md) (collection, database, APIs, map), [data sources](docs/data-sources.md) (what each source really sends), [operations](docs/operations.md) (settings, releases, failures). Keep them true in the same change.
 
@@ -41,7 +41,7 @@ Before calling a change done, run the format check (`bun fmt --check`), lint, ty
 - Totals above 200, 400 and 700 mm (1, 6 and 24 h) are treated as broken gauges, so as missing. The longer windows stay hidden until the spike has left them.
 - Silent stations stay on the map for 7 days after their last reading.
 - Never say a place or route is safe. The app shows measurements only.
-- The visitor's position is never sent to the server, logged or stored. Nor are their city and region: "Perto de mim" must not write to the URL, which the server receives.
+- The visitor's position is never sent to the server, logged or stored. Nor are their city and region: "Perto de mim" must not write to the URL, which the server receives, or lead to a city page.
 - Store UTC, show `America/Sao_Paulo`. GeoJSON order is `[longitude, latitude]`.
 - Rain colours in `bands.ts` and `app.css` must match, and pass the dataviz palette validator.
 - Data refreshes never move the map.
@@ -53,6 +53,11 @@ Before calling a change done, run the format check (`bun fmt --check`), lint, ty
 - Word caveats so they can't pass for an all-clear: "O ChuvaSP não avalia o risco", not "Não indica risco".
 - "No warnings" may be said only when both INMET and Cemaden were read recently, and, outside Greater São Paulo, only with `warnings.statewide`. One unreadable warning fails that source's whole read.
 - INMET and Cemaden times are Brasília time, except Cemaden's `atualizado`, which is UTC.
+- Links to city pages have `preload={false}`: a hover would tell the server the city, or read the database.
+- City pages fetch again on mount: their HTML may be old.
+- A city without a station shows the nearest ones, each with its city and distance, never as its own.
+- A day's total is one SIBH window minus another, never a sum of snapshots.
+- A month gives no verdict where the station is `suspect` or `usualAt` says `rough`. Ask `usualAt` at the station, not the city's middle.
 
 ### Floods
 
@@ -64,7 +69,10 @@ Before calling a change done, run the format check (`bun fmt --check`), lint, ty
 - Raise `PLACE_VERSION` when the matching rules or the street file change. Every past day is then read from CGE again, a few per run.
 - Outside Greater São Paulo the flood list is replaced by a sentence (`hasFloods`): an empty list would look like no floods.
 - `bun scripts/build-streets.ts` and `bun scripts/build-flood-areas.ts` rebuild the generated files. Delete their files in `.cache/` first to get new data. Never import the 7 MB street file from browser code.
-- A run has 60 seconds. New requests must respect the cut-offs in `src/features/floods/collect.server.ts`.
+- A run has 60 seconds. New requests must respect each collector's cut-off.
+- Rain is never said to have fallen on a street or in a city: name the station and its distance.
+- Only SAISP, SP ÁGUAS and SABESP gauges speak for a flood.
+- Raise `RAIN_VERSION` when the rules in `floods/rain.ts` change.
 - Brasília days come from `src/features/floods/days.ts`, on the server and in pages.
 
 ## Tests
