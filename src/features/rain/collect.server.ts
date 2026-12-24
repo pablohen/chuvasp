@@ -1,7 +1,12 @@
 import type { Db } from "mongodb";
 import { fetchJson } from "~/lib/fetch-json.server";
-import { parseRain, rainUrl, type StationReading } from "./sibh";
-import type { RainWindow } from "./windows";
+import {
+  correctInmet,
+  INMET_EARLY_HOURS,
+  parseRain,
+  rainUrl,
+  type StationReading,
+} from "./sibh";
 
 /** One collection run. TTL-deleted after 7 days. */
 export type SnapshotDoc = {
@@ -28,6 +33,8 @@ export type StationDoc = {
   lastAt: Date;
   /** When a run last saw an impossible total; dropped after 24 hours. */
   brokenAt?: Date;
+  /** SIBH stamps its readings `INMET_EARLY_HOURS` early. */
+  early?: true;
 };
 
 export type SourceDoc = {
@@ -116,16 +123,21 @@ export async function collectRain(
   now: Date,
   fetcher: typeof fetch = fetch,
 ): Promise<{ ok: boolean; stations: number }> {
-  const fetchWindow = (hours: RainWindow) =>
+  const fetchWindow = (hours: number) =>
     fetchJson(rainUrl(hours), `SIBH ${hours} h`, fetcher);
+  /** The three windows, each `extra` hours longer. */
+  const read = async (extra: number) => {
+    const [h1, h6, h24] = await Promise.all([
+      fetchWindow(1 + extra),
+      fetchWindow(6 + extra),
+      fetchWindow(24 + extra),
+    ]);
+    return parseRain({ 1: h1, 6: h6, 24: h24 });
+  };
   let parsed: StationReading[];
   try {
-    const [h1, h6, h24] = await Promise.all([
-      fetchWindow(1),
-      fetchWindow(6),
-      fetchWindow(24),
-    ]);
-    parsed = parseRain({ 1: h1, 6: h6, 24: h24 });
+    const [usual, late] = await Promise.all([read(0), read(INMET_EARLY_HOURS)]);
+    parsed = correctInmet(usual, late, now);
   } catch (err) {
     console.error("rain collection failed:", err);
     await recordSource(db, "rain", now, err);

@@ -34,8 +34,9 @@ Before calling a change done, run the format check (`bun fmt --check`), lint, ty
 ## Data rules
 
 - **Missing is not zero.** A silent station is `null` ("Sem dados"), a dry one is `0` ("Sem chuva"). They never look alike.
-- **A run is all or nothing.** If any of SIBH's three windows fails, the previous snapshot stays. A partial one would show working stations as silent.
+- **A run is all or nothing.** If any of SIBH's windows fails, the previous snapshot stays. A partial one would show working stations as silent.
 - **A strange response is a failure**, never an empty map.
+- SIBH stamps INMET's stations 3 hours early (`correctInmet`). Read them through `early`, never by their raw time.
 - Stations that report once a day appear only in the 24-hour window.
 - Totals above 200, 400 and 700 mm (1, 6 and 24 h) are treated as broken gauges, so as missing. The longer windows stay hidden until the spike has left them.
 - Silent stations stay on the map for 7 days after their last reading.

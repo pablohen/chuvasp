@@ -15,6 +15,8 @@ import sibh24 from "./fixtures/sibh-24h.json";
 const AT = new Date("2026-12-22T21:07:00Z");
 const LATER = new Date("2026-12-22T21:20:00Z");
 const BODIES: Record<string, unknown> = { 1: sibh1, 6: sibh6, 24: sibh24 };
+/** INMET's windows, 3 hours longer, answer like the usual ones. */
+const USUAL: Record<string, string> = { 4: "1", 9: "6", 27: "24" };
 
 /** Serves the fixtures; `failures[hours]` requests fail before it works. */
 function sibh(
@@ -28,7 +30,7 @@ function sibh(
       left[hours] = (left[hours] ?? 0) - 1;
       return new Response("<html>oops</html>", { status: 500 });
     }
-    return Response.json(bodies[hours]);
+    return Response.json(bodies[hours] ?? bodies[USUAL[hours] ?? ""]);
   }) as unknown as typeof fetch;
 }
 
@@ -187,6 +189,48 @@ describe.skipIf(!process.env.MONGODB_TEST_URI)("collectRain", () => {
       await collectRain(db, AT, osasco(350, 350, 350));
       const { stations } = await buildNow(db, AT, "state");
       for (const s of stations) expect(s).not.toHaveProperty("brokenAt");
+    });
+  });
+
+  describe("INMET, which SIBH stamps 3 hours early", () => {
+    const inmet = (value: number) => ({
+      measurements: [
+        ...sibh24.measurements,
+        {
+          ...sibh24.measurements[0],
+          station_prefix_id: "174",
+          station_owner: "INMET",
+          measurement_gap: 60,
+          value,
+          max_date: "2026-12-22T18:00:00.000Z",
+        },
+      ],
+    });
+    const bodies = {
+      ...BODIES,
+      24: inmet(2),
+      4: inmet(3),
+      9: inmet(6),
+      27: inmet(9),
+    };
+
+    it("stores its real time and totals", async () => {
+      await collectRain(db, AT, sibh({}, bodies));
+      const { stations } = await buildNow(db, AT, "state");
+      const mirante = stations.find(({ id }) => id === "174");
+      expect(mirante).toMatchObject({
+        lastAt: "2026-12-22T21:00:00.000Z",
+        h1: 3,
+        h6: 6,
+        h24: 9,
+      });
+      expect(mirante).not.toHaveProperty("early");
+    });
+
+    it("keeps the last snapshot when its windows fail", async () => {
+      const run = await collectRain(db, AT, sibh({ 27: 2 }, bodies));
+      expect(run.ok).toBe(false);
+      expect(await snapshots()).toHaveLength(0);
     });
   });
 

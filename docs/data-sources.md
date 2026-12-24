@@ -23,6 +23,7 @@ Licences and credits are in the [README](../README.md#data-licences) and on `/ab
 - `value` is the window's total for rain, and its average for levels.
 - **A station that sent nothing is absent from the list**, so the 24-hour list decides which stations exist, and one absent from a shorter window is "no data".
 - Some stations report once a day (`measurement_gap`), so they say nothing about the last hour.
+- **INMET's stations are stamped 3 hours early**: Brasília time marked as UTC. On 24 December 2026, none of the 37 was in the 3-hour window and 36 were in the 4-hour one. So their totals come from windows 3 hours longer, and their times are moved. This stops by itself if SIBH corrects the stamps. The station's 24-hour chart is moved the same way.
 - Broken gauges send impossible totals. Above 200, 400 or 700 mm in 1, 6 or 24 hours counts as no data.
 - Stations are kept by `cod_ibge`, the city they name. On 24 December 2026, 1,138 for rain and 681 for levels were in the state, but only 307 of the 645 cities had one for rain.
 - A few stations have wrong coordinates: one was 254 km from its city. Those over 0.15° (about 16 km) outside their city's box are dropped. Dams on a border can rightly stand a little outside.

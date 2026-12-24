@@ -19,9 +19,19 @@ export type StationReading = {
   h24: number | null;
   /** The last 1 or 6 hours hold an impossible total. */
   spiked: boolean;
+  /** SIBH stamps its readings `INMET_EARLY_HOURS` early; `lastAt` is right. */
+  early?: true;
 };
 
-export const rainUrl = (hours: RainWindow) =>
+const HOUR_MS = 3600_000;
+/**
+ * SIBH stamps INMET's readings, which are in Brasília time, as if they were
+ * UTC. So the last hour's are missing from its 1-hour window, and are the only
+ * ones of INMET that the 4-hour window has.
+ */
+export const INMET_EARLY_HOURS = 3;
+
+export const rainUrl = (hours: number) =>
   `https://cth.daee.sp.gov.br/sibh/api/v2/measurements/now?station_type_id=2&hours=${hours}`;
 
 /** Totals above these are a broken gauge, not rain. */
@@ -118,4 +128,28 @@ export function parseRain(raw: Record<RainWindow, unknown>): StationReading[] {
       spiked: broken6,
     };
   });
+}
+
+/**
+ * The stations with INMET's taken from `late`, whose windows are
+ * `INMET_EARLY_HOURS` longer, and moved to their real time. Changes nothing
+ * once SIBH stamps them correctly: then the newest is under 2.5 hours old.
+ */
+export function correctInmet(
+  stations: StationReading[],
+  late: StationReading[],
+  now: Date,
+): StationReading[] {
+  const inmet = late.filter((s) => s.owner === "INMET");
+  const newest = Math.max(...inmet.map((s) => s.lastAt.getTime()));
+  const age = now.getTime() - newest;
+  if (age < (INMET_EARLY_HOURS - 0.5) * HOUR_MS) return stations;
+  return [
+    ...stations.filter((s) => s.owner !== "INMET"),
+    ...inmet.map((s) => ({
+      ...s,
+      lastAt: new Date(s.lastAt.getTime() + INMET_EARLY_HOURS * HOUR_MS),
+      early: true as const,
+    })),
+  ];
 }
