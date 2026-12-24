@@ -1,0 +1,10 @@
+/* On phones, just enough for "39,2 mm" on one line. */
+.window {
+  width: 69px;
+}
+
+@media (min-width: 48em) {
+  .window {
+    width: 96px;
+  }
+}

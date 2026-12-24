@@ -14,10 +14,12 @@ import {
   RouterContextProvider,
   RouterProvider,
 } from "@tanstack/react-router";
+import { createServerEntry } from "@tanstack/react-start/server";
 import { renderToStaticMarkup } from "react-dom/server";
 import { floodDayQuery } from "~/features/floods/use-flood-history";
 import { getRouter } from "./router";
 import { Route as AboutRoute } from "./routes/about";
+import { Route as CityRoute } from "./routes/cities.$slug";
 import { Route as DayRoute } from "./routes/floods.$day";
 
 const routerAt = (path: string) => {
@@ -104,6 +106,89 @@ describe("/floods/$day", () => {
     } finally {
       delete scope.window;
     }
+  });
+});
+
+describe("/cities/$slug", () => {
+  // Without a database, the page still renders.
+  const uri = process.env.MONGODB_URI;
+  let log: ReturnType<typeof spyOn>;
+  beforeEach(() => {
+    log = spyOn(console, "error").mockImplementation(() => {});
+    delete process.env.MONGODB_URI;
+  });
+  afterEach(() => {
+    log.mockRestore();
+    if (uri !== undefined) process.env.MONGODB_URI = uri;
+  });
+
+  /** The loader sets the response's status, so it needs a request. */
+  async function open(path: string) {
+    const router = routerAt(path);
+    await createServerEntry({
+      fetch: async () => {
+        await router.load();
+        return new Response();
+      },
+    }).fetch(new Request(`http://localhost${path}`));
+    return router;
+  }
+
+  it("has the city's title and canonical link", async () => {
+    const router = await open("/cities/campinas");
+    const html = renderToStaticMarkup(<RouterProvider router={router} />);
+    expect(html).toMatch(/<h1[^>]*>Chuva em Campinas<\/h1>/);
+    expect(html).toContain("Tentar de novo");
+    expect(html).toContain("<title>Chuva em Campinas · ChuvaSP</title>");
+    expect(html).toContain(
+      '<link rel="canonical" href="https://chuvasp-five.vercel.app/cities/campinas"/>',
+    );
+  });
+
+  it("doesn't find a city that isn't in the state", async () => {
+    const router = await open("/cities/nada");
+    const html = renderToStaticMarkup(<RouterProvider router={router} />);
+    expect(html).toContain("Página não encontrada</h1>");
+    expect(html).not.toContain('rel="canonical"');
+  });
+
+  const enter = (slug: string) => {
+    try {
+      (
+        CityRoute.options.beforeLoad as unknown as (ctx: {
+          params: { slug: string };
+        }) => void
+      )({ params: { slug } });
+    } catch (thrown) {
+      return thrown as {
+        options?: { statusCode: number; params: { slug: string } };
+        isNotFound?: boolean;
+      };
+    }
+  };
+
+  it("redirects for good to the address in small letters", () => {
+    for (const [slug, to] of [
+      ["Campinas", "campinas"],
+      ["São Paulo", "sao-paulo"],
+    ] as const)
+      expect(enter(slug)?.options).toMatchObject({
+        statusCode: 308,
+        params: { slug: to },
+      });
+    expect(enter("campinas")).toBeUndefined();
+    expect(enter("nada")?.isNotFound).toBe(true);
+  });
+
+  it("is cached for a minute, but never without data", () => {
+    const headers = CityRoute.options.headers as unknown as (ctx: {
+      loaderData: unknown;
+    }) => Record<string, string>;
+    expect(headers({ loaderData: {} })["Cache-Control"]).toBe(
+      "public, max-age=0, s-maxage=60, stale-while-revalidate=60",
+    );
+    for (const loaderData of [null, undefined])
+      expect(headers({ loaderData })["Cache-Control"]).toBe("no-store");
   });
 });
 
