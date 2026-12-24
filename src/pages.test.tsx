@@ -16,6 +16,8 @@ import {
 } from "@tanstack/react-router";
 import { createServerEntry } from "@tanstack/react-start/server";
 import { renderToStaticMarkup } from "react-dom/server";
+import { CITIES, citySlug } from "~/features/area/cities";
+import { REGIONS } from "~/features/area/regions";
 import { floodDayQuery } from "~/features/floods/use-flood-history";
 import { getRouter } from "./router";
 import { Route as AboutRoute } from "./routes/about";
@@ -106,6 +108,44 @@ describe("/floods/$day", () => {
     } finally {
       delete scope.window;
     }
+  });
+});
+
+describe("/cities", () => {
+  const load = async () => {
+    const router = routerAt("/cities");
+    await router.load();
+    return renderToStaticMarkup(<RouterProvider router={router} />);
+  };
+
+  it("links every city, under its region, from A to Z", async () => {
+    const html = await load();
+    const sections = html.split(/<h2[^>]*>/).slice(1);
+    expect(sections.map((s) => s.slice(0, s.indexOf("</h2>")))).toEqual(
+      REGIONS.map((r) => r.name),
+    );
+    for (const [i, { slug }] of REGIONS.entries()) {
+      const links = [...sections[i]!.matchAll(/href="\/cities\/([^"]+)"/g)];
+      expect(links.map((m) => m[1])).toEqual(
+        [...CITIES.values()]
+          .filter((c) => c.region === slug)
+          .map((c) => c.name)
+          .toSorted((a, b) => a.localeCompare(b, "pt-BR"))
+          .map(citySlug),
+      );
+    }
+    expect(html.match(/href="\/cities\/[^"]+"/g)).toHaveLength(645);
+  });
+
+  it("has its title and canonical link, and the footer leads to it", async () => {
+    const html = await load();
+    expect(html).toContain("<title>Chuva por município · ChuvaSP</title>");
+    expect(html).toContain(
+      '<link rel="canonical" href="https://chuvasp-five.vercel.app/cities"/>',
+    );
+    expect(html).toMatch(
+      /<a[^>]*href="\/cities"[^>]*>Chuva por município<\/a>/,
+    );
   });
 });
 
