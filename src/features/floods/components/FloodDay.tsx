@@ -12,6 +12,7 @@ import { ArrowLeftIcon, ArrowRightIcon } from "@phosphor-icons/react";
 import { CatchBoundary, ClientOnly, Link } from "@tanstack/react-router";
 import { lazy, Suspense, useMemo, useRef, useState } from "react";
 import type { Flood } from "~/features/rain/schemas";
+import { dayOf, readEarly } from "../days";
 import type { FloodDayResponse } from "../history-schemas";
 import {
   dayText,
@@ -21,7 +22,6 @@ import {
   NONE,
   NOT_LISTED,
   READ_EARLY,
-  readEarly,
   readText,
   UNREAD,
   UNREAD_MEANING,
@@ -30,7 +30,6 @@ import { FLOOD_ICONS, type FloodIcon, floodIconOf } from "../icons";
 import {
   activeText,
   COVERAGE,
-  dayOf,
   floodsProblem,
   LINE_MEANING,
   noEndText,

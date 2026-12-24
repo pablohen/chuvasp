@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import type { Db } from "mongodb";
 import { openTestDb } from "~/lib/test-db";
 import type { FloodDayDoc, FloodDoc } from "./collect.server";
-import { isHistoryDay, loadFloodDay, loadFloodHistory } from "./history.server";
+import { loadFloodDay, loadFloodHistory } from "./history.server";
 import {
   FloodDayResponseSchema,
   FloodHistoryResponseSchema,
@@ -41,25 +41,6 @@ const day = (_id: string, readAt: Date | null = READ): FloodDayDoc => ({
   count: 0,
   placeVersion: 1,
   failedAt: null,
-});
-
-describe("isHistoryDay", () => {
-  it("takes real days from 2025-01-01 to today in Brasília", () => {
-    for (const good of ["2025-01-01", "2026-02-28", "2026-12-23"])
-      expect(isHistoryDay(good, NOW)).toBe(true);
-    for (const bad of [
-      "2024-12-31",
-      "2026-12-24", // Today only in UTC.
-      "2027-01-01",
-      "2026-13-45",
-      "2026-02-29",
-      "2026-2-3",
-      "2026-12-16T00:00",
-      "2026-12-16\n",
-      "",
-    ])
-      expect(isHistoryDay(bad, NOW)).toBe(false);
-  });
 });
 
 describe.skipIf(!process.env.MONGODB_TEST_URI)("flood history", () => {
@@ -144,11 +125,12 @@ describe.skipIf(!process.env.MONGODB_TEST_URI)("flood history", () => {
 
   it("groups a street's spellings, with the latest one as CGE wrote it", async () => {
     await store([
-      flood("2026-12-01", "AVENIDA BRAZ LEME"),
+      // The latest first, so that the order they come in can't choose it.
+      flood("2026-12-16", "AV. BRAZ LEME (CASA VERDE)"),
       flood("2026-12-16", "AV BRAZ LEME", {
         startsAt: new Date("2026-12-16T08:00:00-03:00"),
       }),
-      flood("2026-12-16", "AV. BRAZ LEME (CASA VERDE)"),
+      flood("2026-12-01", "AVENIDA BRAZ LEME"),
     ]);
     expect((await history()).streets).toEqual([
       {
@@ -215,7 +197,7 @@ describe.skipIf(!process.env.MONGODB_TEST_URI)("flood history", () => {
       flood("2026-12-15", "R OTHER DAY"),
     ]);
     const found = FloodDayResponseSchema.parse(
-      await loadFloodDay(db, "2026-12-16"),
+      await loadFloodDay(db, "2026-12-16", NOW),
     );
     expect(found.readAt).toBe(READ.toISOString());
     expect(found.items.map((f) => f.street)).toEqual(["R OPEN", "R LATE"]);
@@ -242,13 +224,15 @@ describe.skipIf(!process.env.MONGODB_TEST_URI)("flood history", () => {
       [day("2026-12-15"), day("2026-12-14", null)],
     );
     for (const unread of ["2026-12-16", "2026-12-14", "2026-12-13"])
-      expect(await loadFloodDay(db, unread)).toEqual({
+      expect(await loadFloodDay(db, unread, NOW)).toEqual({
         day: unread,
+        generatedAt: NOW.toISOString(),
         readAt: null,
         items: [],
       });
-    expect(await loadFloodDay(db, "2026-12-15")).toEqual({
+    expect(await loadFloodDay(db, "2026-12-15", NOW)).toEqual({
       day: "2026-12-15",
+      generatedAt: NOW.toISOString(),
       readAt: READ.toISOString(),
       items: [],
     });

@@ -29,6 +29,11 @@ export type FloodHistoryResponse = z.infer<typeof FloodHistoryResponseSchema>;
 /** GET /api/floods/:day. */
 export const FloodDayResponseSchema = z.object({
   day: z.iso.date(),
+  /**
+   * The server's time: the browser's clock may be wrong. Optional, since the
+   * CDN may hold a response from before it.
+   */
+  generatedAt: z.iso.datetime().optional(),
   /** Null while the day hasn't been read: unknown, not free of floods. */
   readAt: z.iso.datetime().nullable(),
   items: z.array(FloodSchema),

@@ -86,9 +86,14 @@ describe("GET /api/floods and /api/floods/:day", () => {
       const db = await getDb();
       try {
         await db.collection<FloodDayDoc>("floodDays").insertMany(
-          ["2026-12-21", "2026-12-22", "2026-12-23"].map((_id) => ({
-            _id,
-            readAt: new Date(),
+          [
+            // Last read at 23:30 on the day itself.
+            { _id: "2026-12-19", readAt: new Date("2026-12-20T02:30:00Z") },
+            { _id: "2026-12-21", readAt: new Date() },
+            { _id: "2026-12-22", readAt: new Date() },
+            { _id: "2026-12-23", readAt: new Date() },
+          ].map((read) => ({
+            ...read,
             count: 0,
             placeVersion: 1,
             failedAt: null,
@@ -100,19 +105,21 @@ describe("GET /api/floods and /api/floods/:day", () => {
         expect(all.headers.get("Cache-Control")).toBe(SHORT);
         expect(
           FloodHistoryResponseSchema.parse(await all.json()).coverage.read,
-        ).toBe(3);
+        ).toBe(4);
 
         for (const [day, cache] of [
           ["2026-12-23", SHORT], // Today.
           ["2026-12-22", SHORT], // Yesterday can still change.
           ["2026-12-21", LONG],
           ["2026-12-20", SHORT], // Not read yet.
+          ["2026-12-19", SHORT], // Will be read again.
         ] as const) {
           const res = await one(day);
           expect(res.status).toBe(200);
           expect(res.headers.get("Cache-Control")).toBe(cache);
           const body = FloodDayResponseSchema.parse(await res.json());
           expect(body.day).toBe(day);
+          expect(body.generatedAt).toBe("2026-12-24T02:30:00.000Z");
           expect(body.readAt === null).toBe(day === "2026-12-20");
         }
       } finally {

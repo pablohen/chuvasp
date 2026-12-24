@@ -1,10 +1,6 @@
-import { z } from "zod";
 import type { Flood } from "~/features/rain/schemas";
-import type { FloodHistoryResponse } from "./history-schemas";
-import { dayOf } from "./text";
-
-const FIRST_DAY = "2025-01-01";
-const DAY_MS = 24 * 3600_000;
+import { DAY_MS, dayOf, FIRST_DAY } from "./days";
+import type { FloodDayResponse, FloodHistoryResponse } from "./history-schemas";
 
 /** On every flood page. "Aqui" is a day's list, or the ranking. */
 export const NOT_LISTED = "Uma rua que não aparece aqui também pode alagar.";
@@ -14,12 +10,6 @@ export const NONE = "Nenhum alagamento registrado pelo CGE neste dia.";
 /** A past day last read before midnight. */
 export const READ_EARLY =
   "A última leitura foi antes do fim do dia: podem faltar alagamentos.";
-
-/** Whether `day` is a real date from 2025-01-01 to today, as in the API. */
-export const isHistoryDay = (day: string, nowMs: number) =>
-  z.iso.date().safeParse(day).success &&
-  day >= FIRST_DAY &&
-  day <= dayOf(nowMs);
 
 /** Midnight in UTC, for the calendar's arithmetic only. */
 const utc = (day: string) => Date.parse(`${day}T00:00:00Z`);
@@ -58,10 +48,7 @@ export const coverageText = ({
 
 /** With the year: an old day may have been read long after it. */
 export const readText = (readAt: string) =>
-  `Última leitura: ${dayText(dayOf(readAt))}, ${CLOCK.format(new Date(readAt))} (Brasília)`;
-
-/** Whether the read came before the day was over. */
-export const readEarly = (day: string, readAt: string) => dayOf(readAt) <= day;
+  `Última leitura: ${dayText(dayOf(Date.parse(readAt)))}, ${CLOCK.format(new Date(readAt))} (Brasília)`;
 
 export const floodsText = (count: number) =>
   `${count} ${count === 1 ? "alagamento" : "alagamentos"}`;
@@ -102,6 +89,21 @@ export function byMonth(days: FloodHistoryResponse["days"]): Month[] {
     last.floods += day.count;
   }
   return months;
+}
+
+/**
+ * The time by the server's clock: which day is today must not depend on the
+ * browser's. `receivedMs` is when the response arrived, by the browser's.
+ */
+export function serverNow(
+  data: Pick<FloodDayResponse, "generatedAt" | "readAt"> | undefined,
+  receivedMs: number,
+  nowMs: number,
+): number {
+  if (data?.generatedAt)
+    return Date.parse(data.generatedAt) + Math.max(0, nowMs - receivedMs);
+  // The day can't have been read in the future.
+  return data?.readAt ? Math.max(nowMs, Date.parse(data.readAt)) : nowMs;
 }
 
 /**

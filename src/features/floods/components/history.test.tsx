@@ -166,6 +166,43 @@ describe("FloodDay", () => {
     ).toContain("Carregando mapa");
   });
 
+  it("says when the day was last read", () => {
+    expect(dayPage("2026-12-16", { readAt: READ, items: [] })).toContain(
+      "Última leitura: 17 de dez. de 2026, 12:00 (Brasília)",
+    );
+  });
+
+  it("names each mark in the legend", () => {
+    const today = {
+      day: "2026-12-23",
+      startsAt: "2026-12-24T01:00:00.000Z",
+    };
+    const legendOf = (more: Partial<Flood>) => {
+      const items = [flood("A", { ...today, ...more })];
+      const html = dayPage("2026-12-23", {
+        readAt: "2026-12-24T02:20:00.000Z",
+        items,
+      });
+      // Between the day's total and its first group.
+      return html.slice(html.indexOf("no dia<"), html.indexOf("<section"));
+    };
+    const labels = [
+      "Intransitável",
+      "Transitável",
+      "Sem horário de fim",
+      "Encerrado",
+    ];
+    for (const [more, label] of [
+      [{}, "Intransitável"],
+      [{ passable: true }, "Transitável"],
+      [{ open: false }, "Sem horário de fim"],
+      [{ open: false, endsAt: "2026-12-24T02:00:00.000Z" }, "Encerrado"],
+    ] as const)
+      expect(labels.filter((l) => legendOf(more).includes(`>${l}<`))).toEqual([
+        label,
+      ]);
+  });
+
   it("links to the days around it, within the history", () => {
     const middle = dayPage("2026-12-16", undefined);
     expect(middle).toContain('href="/floods/2026-12-15"');

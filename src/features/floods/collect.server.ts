@@ -1,10 +1,12 @@
 import type { Db } from "mongodb";
 import { recordSource, type SourceDoc } from "~/features/rain/collect.server";
-import type { Flood, NowResponse } from "~/features/rain/schemas";
+import type { NowResponse } from "~/features/rain/schemas";
 import { fetchText } from "~/lib/fetch-json.server";
 import { floodPhase } from "./active";
+import { DAY_MS, dayOf, FIRST_DAY } from "./days";
 import { floodsUrl, type ParsedFlood, parseFloods } from "./parse";
 import { loadStreets, PLACE_VERSION, type Place, placeFlood } from "./place";
+import { currentFloods, toFlood } from "./stored.server";
 
 /** Kept forever; see `loadFloods` for which ones are current. */
 export type FloodDoc = Omit<ParsedFlood, "id"> & {
@@ -26,9 +28,6 @@ export type FloodDayDoc = {
   failedAt: Date | null;
 };
 
-const HOUR_MS = 3600_000;
-const DAY_MS = 24 * HOUR_MS;
-const FIRST_DAY = "2025-01-01";
 const FILL_PER_RUN = 6;
 const RETRY_MS = DAY_MS;
 /**
@@ -40,8 +39,6 @@ const FILL_BEFORE_MS = 10_000;
 
 /** Midnight in Brasília, UTC−3 all year since 2019. */
 const startOf = (day: string) => new Date(`${day}T00:00:00-03:00`);
-const dayOf = (at: Date) =>
-  new Date(at.getTime() - 3 * HOUR_MS).toISOString().slice(0, 10);
 const dayBefore = (day: string) =>
   dayOf(new Date(startOf(day).getTime() - DAY_MS));
 const hasEnded = (day: string, at: Date) =>
@@ -226,10 +223,8 @@ export async function collectFloods(
 }
 
 /**
- * Today's floods, and yesterday's still active, for GET /api/now. A flood is
- * current when the last successful read of its day listed it. Days are read
- * first and compared with >=, so a collection running meanwhile can't make
- * every flood vanish for a moment.
+ * Today's floods, and yesterday's still active, for GET /api/now. See
+ * `isCurrent` for which ones count and why days are read first.
  */
 export async function loadFloods(
   db: Db,
@@ -244,20 +239,13 @@ export async function loadFloods(
       .toArray(),
   ]);
   const current = days.flatMap(({ _id: day, readAt }) =>
-    readAt ? [{ day, lastSeenAt: { $gte: readAt } }] : [],
+    readAt ? [currentFloods(day, readAt)] : [],
   );
   const docs =
     current.length > 0
       ? await db.collection<FloodDoc>("floods").find({ $or: current }).toArray()
       : [];
-  const floods = docs.map(
-    ({ _id, startsAt, endsAt, lastSeenAt: _seen, ...rest }): Flood => ({
-      id: _id,
-      ...rest,
-      startsAt: startsAt.toISOString(),
-      endsAt: endsAt?.toISOString() ?? null,
-    }),
-  );
+  const floods = docs.map(toFlood);
   return {
     status: {
       lastSuccessAt: source?.lastSuccessAt?.toISOString() ?? null,

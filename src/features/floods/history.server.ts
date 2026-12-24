@@ -1,26 +1,11 @@
 import type { Db } from "mongodb";
-import { z } from "zod";
-import type { Flood } from "~/features/rain/schemas";
 import type { FloodDayDoc, FloodDoc } from "./collect.server";
+import { DAY_MS, dayOf, FIRST_DAY } from "./days";
 import type { FloodDayResponse, FloodHistoryResponse } from "./history-schemas";
 import { normalizeStreet } from "./names";
+import { currentFloods, isCurrent, toFlood } from "./stored.server";
 
-const FIRST_DAY = "2025-01-01";
 const TOP_STREETS = 20;
-const HOUR_MS = 3600_000;
-const DAY_MS = 24 * HOUR_MS;
-
-/** The day in Brasília, UTC−3 all year since 2019. */
-const dayOf = (at: Date) =>
-  new Date(at.getTime() - 3 * HOUR_MS).toISOString().slice(0, 10);
-
-/** Whether `day` is a real date from 2025-01-01 to today. */
-export const isHistoryDay = (day: string, now: Date) =>
-  z.iso.date().safeParse(day).success && day >= FIRST_DAY && day <= dayOf(now);
-
-/** Today and yesterday: the collection may still change their floods. */
-export const isUnsettled = (day: string, now: Date) =>
-  day >= dayOf(new Date(now.getTime() - DAY_MS));
 
 type Listed = Pick<
   FloodDoc,
@@ -88,9 +73,8 @@ function rank(floods: Listed[]): FloodHistoryResponse["streets"] {
 }
 
 /**
- * The history since 2025, for GET /api/floods. As in `loadFloods`, a flood
- * counts when the last successful read of its day listed it, and days are
- * read first, so a collection running meanwhile can't make floods vanish.
+ * The history since 2025, for GET /api/floods. See `isCurrent` for which
+ * floods count and why days are read first.
  */
 export async function loadFloodHistory(
   db: Db,
@@ -125,7 +109,7 @@ export async function loadFloodHistory(
     .toArray();
   const current = listed.filter((flood) => {
     const read = readAt.get(flood.day);
-    return read !== undefined && flood.lastSeenAt >= read;
+    return read !== undefined && isCurrent(flood, read);
   });
   const counts = new Map<string, number>();
   for (const { day } of current) counts.set(day, (counts.get(day) ?? 0) + 1);
@@ -147,26 +131,22 @@ export async function loadFloodHistory(
 export async function loadFloodDay(
   db: Db,
   day: string,
+  now: Date,
 ): Promise<FloodDayResponse> {
+  const generatedAt = now.toISOString();
   const read = await db
     .collection<FloodDayDoc>("floodDays")
     .findOne({ _id: day });
-  if (!read?.readAt) return { day, readAt: null, items: [] };
+  if (!read?.readAt) return { day, generatedAt, readAt: null, items: [] };
   const docs = await db
     .collection<FloodDoc>("floods")
-    .find({ day, lastSeenAt: { $gte: read.readAt } })
+    .find(currentFloods(day, read.readAt))
     .sort({ startsAt: 1, street: 1, _id: 1 })
     .toArray();
   return {
     day,
+    generatedAt,
     readAt: read.readAt.toISOString(),
-    items: docs.map(
-      ({ _id, startsAt, endsAt, lastSeenAt: _seen, ...rest }): Flood => ({
-        id: _id,
-        ...rest,
-        startsAt: startsAt.toISOString(),
-        endsAt: endsAt?.toISOString() ?? null,
-      }),
-    ),
+    items: docs.map(toFlood),
   };
 }

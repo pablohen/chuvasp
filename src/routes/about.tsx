@@ -83,14 +83,26 @@ function AboutPage() {
               camada opcional do mapa. É uma estimativa para uma chuva que
               ocorre, em média, uma vez a cada 100 anos, e só nas bacias já
               estudadas. Não mostra onde está alagado agora, e fora dela também
-              pode alagar.
+              pode alagar. Os limites das subprefeituras, também do GeoSampa,
+              ajudam a encontrar as ruas alagadas. Os dados do GeoSampa têm a
+              licença{" "}
+              <Out href="https://creativecommons.org/licenses/by-sa/4.0/deed.pt-br">
+                CC BY-SA 4.0
+              </Out>
+              , segundo a{" "}
+              <Out href="https://prefeitura.sp.gov.br/web/licenciamento/w/licen%C3%A7a-para-uso-de-dados-do-geosampa">
+                Prefeitura
+              </Out>
+              . O ChuvaSP simplificou os limites e transformou as áreas em
+              imagens.
             </List.Item>
             <List.Item>
               <Out href="https://www.openstreetmap.org/copyright">
                 OpenStreetMap
               </Out>
-              : nomes e traçados das ruas, usados para pôr os alagamentos no
-              mapa. © colaboradores do OpenStreetMap, sob a licença{" "}
+              : os dados do mapa de fundo e os nomes e traçados das ruas, usados
+              para pôr os alagamentos no mapa. © colaboradores do OpenStreetMap,
+              sob a licença{" "}
               <Out href="https://opendatacommons.org/licenses/odbl/1-0/">
                 ODbL
               </Out>
@@ -98,7 +110,9 @@ function AboutPage() {
             </List.Item>
             <List.Item>
               <Out href="https://openfreemap.org/">OpenFreeMap</Out>: o mapa de
-              fundo.
+              fundo, no esquema do{" "}
+              <Out href="https://openmaptiles.org/">© OpenMapTiles</Out> e com
+              dados do OpenStreetMap.
             </List.Item>
           </List>
         </Section>
@@ -109,11 +123,15 @@ function AboutPage() {
               As medições são automáticas e não passam por validação.
             </List.Item>
             <List.Item>
-              “Sem dados” não é “sem chuva”: a estação não enviou medições.
+              “Sem dados” não é “sem chuva”: a estação não enviou medições, ou
+              enviou um total impossível, que o ChuvaSP descarta (acima de 200
+              mm em 1 hora, 400 mm em 6 ou 700 mm em 24).
             </List.Item>
             <List.Item>
-              O nível dos rios mostra só se a água está subindo, estável ou
-              baixando. O ChuvaSP não avalia o risco de transbordamento.
+              O nível dos rios aparece como tendência: subindo, estável ou
+              baixando, e quantos centímetros mudou, quando se conhece a unidade
+              da estação. Não mostra a partir de que nível o rio transborda. O
+              ChuvaSP não avalia o risco de transbordamento.
             </List.Item>
             <List.Item>
               Uma rua que não aparece como alagada pode estar alagada. O ChuvaSP
@@ -125,9 +143,10 @@ function AboutPage() {
               no mapa.
             </List.Item>
             <List.Item>
-              O CGE nem sempre informa quando um alagamento terminou. Depois de
-              24 horas, ele deixa de aparecer como ativo e passa a “Sem horário
-              de fim informado”.
+              O CGE nem sempre informa quando um alagamento terminou. Sem essa
+              informação, ele deixa de aparecer como ativo e passa a “Sem
+              horário de fim informado”. No mapa, depois de 24 horas; na página
+              do dia, assim que o dia termina.
             </List.Item>
           </List>
         </Section>
@@ -153,7 +172,10 @@ function AboutPage() {
           </Text>
           <Text>
             O mapa de fundo é baixado do OpenFreeMap, que recebe do seu
-            navegador os pedidos das partes do mapa que você vê.
+            navegador os pedidos das partes do mapa que você vê. Depois de
+            “Perto de mim”, o mapa se aproxima de onde você está, então os
+            pedidos são dessa região. O OpenFreeMap não recebe a sua posição
+            exata.
           </Text>
         </Section>
       </Stack>

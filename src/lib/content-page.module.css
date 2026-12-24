@@ -2,3 +2,8 @@
 html:has(.page) {
   scroll-padding-top: calc(var(--app-shell-header-height, 56px) + 8px);
 }
+
+/* With a large font, a long word would otherwise widen the whole page. */
+.page {
+  overflow-wrap: anywhere;
+}

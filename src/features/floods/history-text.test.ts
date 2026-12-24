@@ -5,32 +5,15 @@ import {
   coverageText,
   dayText,
   floodsOfDay,
-  isHistoryDay,
   neighbours,
   readText,
+  serverNow,
   timesText,
 } from "./history-text";
 import { floodStatus, startText } from "./text";
 
 /** 23:30 on 2026-12-23 in Brasília. */
 const NOW = Date.parse("2026-12-24T02:30:00Z");
-
-describe("isHistoryDay", () => {
-  it("takes real days from 2025 to today in Brasília", () => {
-    for (const day of ["2025-01-01", "2026-12-16", "2026-12-23"])
-      expect(isHistoryDay(day, NOW)).toBe(true);
-    for (const day of [
-      "2024-12-31",
-      "2026-12-24",
-      "2026-13-45",
-      "2026-02-30",
-      "2026-12-1",
-      "hoje",
-      "",
-    ])
-      expect(isHistoryDay(day, NOW)).toBe(false);
-  });
-});
 
 describe("neighbours", () => {
   it("crosses months and years", () => {
@@ -100,6 +83,29 @@ describe("byMonth", () => {
         days: days.slice(2),
       },
     ]);
+  });
+});
+
+describe("serverNow", () => {
+  const read = { readAt: "2026-12-24T02:20:00.000Z" };
+  const response = { ...read, generatedAt: "2026-12-24T02:30:00.000Z" };
+  const minute = 60_000;
+
+  it("follows the server's clock, however wrong the browser's is", () => {
+    for (const skew of [-26, 0, 26]) {
+      const received = NOW + skew * 60 * minute;
+      expect(serverNow(response, received, received + minute)).toBe(
+        NOW + minute,
+      );
+    }
+  });
+
+  it("without the server's time, is never before the last read", () => {
+    const readMs = Date.parse(read.readAt);
+    expect(serverNow(read, NOW, readMs - 26 * 60 * minute)).toBe(readMs);
+    expect(serverNow(read, NOW, NOW)).toBe(NOW);
+    expect(serverNow({ readAt: null }, NOW, NOW)).toBe(NOW);
+    expect(serverNow(undefined, 0, NOW)).toBe(NOW);
   });
 });
 

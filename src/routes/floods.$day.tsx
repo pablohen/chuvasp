@@ -2,20 +2,28 @@ import { useInterval } from "@mantine/hooks";
 import { createFileRoute, notFound } from "@tanstack/react-router";
 import { useState } from "react";
 import { FloodDay } from "~/features/floods/components/FloodDay";
-import { dayText, isHistoryDay } from "~/features/floods/history-text";
-import { dayOf } from "~/features/floods/text";
+import { DAY_MS, isHistoryDay } from "~/features/floods/days";
+import { dayText } from "~/features/floods/history-text";
 import { useFloodDay } from "~/features/floods/use-flood-history";
 import { ContentPage } from "~/lib/content-page";
+import { NotFound } from "~/lib/not-found";
 import { pageHead } from "~/lib/page-head";
+
+/**
+ * Whether to open the page. The browser's clock may be behind, so there the
+ * API decides about one more day.
+ */
+const mayExist = (day: string) =>
+  isHistoryDay(day, Date.now() + (typeof window === "undefined" ? 0 : DAY_MS));
 
 /** One day's floods. A day outside the history is not found. */
 export const Route = createFileRoute("/floods/$day")({
   beforeLoad: ({ params: { day } }) => {
-    if (!isHistoryDay(day, Date.now())) throw notFound();
+    if (!mayExist(day)) throw notFound();
   },
   head: ({ params: { day } }) => {
     // It also runs for the days that aren't found.
-    if (!isHistoryDay(day, Date.now())) return {};
+    if (!mayExist(day)) return {};
     const date = dayText(day, "long");
     return pageHead(
       `Alagamentos em ${date}`,
@@ -27,9 +35,11 @@ export const Route = createFileRoute("/floods/$day")({
 
 function DayPage() {
   const { day } = Route.useParams();
-  const [nowMs, setNowMs] = useState(() => Date.now());
-  useInterval(() => setNowMs(Date.now()), 30_000, { autoInvoke: true });
-  const { data, error, retry } = useFloodDay(day, day === dayOf(nowMs));
+  const [browserMs, setBrowserMs] = useState(() => Date.now());
+  useInterval(() => setBrowserMs(Date.now()), 30_000, { autoInvoke: true });
+  const { data, error, missing, retry, nowMs } = useFloodDay(day, browserMs);
+  // Thrown from here, `notFound()` would render outside the providers.
+  if (missing) return <NotFound />;
   return (
     <ContentPage size="xl">
       <FloodDay

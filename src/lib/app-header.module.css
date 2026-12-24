@@ -1,0 +1,42 @@
+/* Sizes in rem, so that a larger browser font counts as less room. */
+.bar {
+  height: 100%;
+  container-type: inline-size;
+}
+.row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  height: 100%;
+  padding-inline: var(--mantine-spacing-md);
+}
+.nav {
+  display: flex;
+  gap: 12px;
+}
+.end {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+/* The logo stands for the name; its link still says it. */
+@container (max-width: 21rem) {
+  .name {
+    display: none;
+  }
+}
+/* With a very large font, the links scroll sideways instead of being cut. */
+@container (max-width: 16rem) {
+  .row {
+    padding-inline: 8px;
+  }
+  .nav {
+    min-width: 0;
+    padding-inline: 3px;
+    overflow-x: auto;
+    white-space: nowrap;
+  }
+}

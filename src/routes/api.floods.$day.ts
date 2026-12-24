@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { isHistoryDay, isUnsettled, readEarly } from "~/features/floods/days";
 
 const NO_STORE = { "Cache-Control": "no-store" };
 
@@ -13,7 +14,7 @@ export const Route = createFileRoute("/api/floods/$day")({
             { error: "Esta rota não aceita parâmetros" },
             { status: 400, headers: NO_STORE },
           );
-        const { isHistoryDay, isUnsettled, loadFloodDay } =
+        const { loadFloodDay } =
           await import("~/features/floods/history.server");
         const now = new Date();
         if (!isHistoryDay(day, now))
@@ -23,10 +24,13 @@ export const Route = createFileRoute("/api/floods/$day")({
           );
         const { getDb } = await import("~/lib/db.server");
         try {
-          const found = await loadFloodDay(await getDb(), day);
-          // An unread day would otherwise say so long after it was read. A
-          // settled one still changes when `PLACE_VERSION` does.
-          const fresh = found.readAt === null || isUnsettled(day, now);
+          const found = await loadFloodDay(await getDb(), day, now);
+          // A day still to be read, or read again, would otherwise say so long
+          // after that. A settled one changes only when `PLACE_VERSION` does.
+          const fresh =
+            found.readAt === null ||
+            readEarly(day, found.readAt) ||
+            isUnsettled(day, now);
           return Response.json(found, {
             headers: {
               "Cache-Control": `public, max-age=60, s-maxage=${fresh ? 60 : 3600}`,
