@@ -69,10 +69,10 @@ export function whereText({ reference, direction }: Flood): string {
 }
 
 /** Above a day's list when any flood has rain. */
-export const RAIN_NOTE = "Chuva medida na estação mais próxima, não na rua.";
-export const RAIN_NOT_READ = "A chuva deste dia ainda não foi consultada.";
+export const RAIN_NOTE = "Chuva medida em uma estação próxima, não na rua.";
+export const RAIN_NOT_READ = "Ainda não há dados de chuva para este dia.";
 
-/** The rain at the nearest gauge around the flood's start. */
+/** The rain at a gauge near the flood, around its start. */
 export function floodRainText(
   { station, km, from, to, mm }: FloodRain,
   precision: "intersection" | "street",

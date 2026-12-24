@@ -21,8 +21,8 @@ const NONE = "Nenhum alagamento";
 const UNREAD = "Este dia ainda não foi lido.";
 const COVERAGE = "Só a cidade de São Paulo, e só o que foi informado ao CGE.";
 const NOT_LISTED = "Uma rua que não aparece aqui também pode alagar.";
-const RAIN_NOTE = "Chuva medida na estação mais próxima, não na rua.";
-const NO_RAIN_YET = "A chuva deste dia ainda não foi consultada.";
+const RAIN_NOTE = "Chuva medida em uma estação próxima, não na rua.";
+const NO_RAIN_YET = "Ainda não há dados de chuva para este dia.";
 const RETRY = "Tentar de novo";
 
 // Links need a router, and a router outside the browser needs a history.

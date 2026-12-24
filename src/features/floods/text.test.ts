@@ -250,4 +250,15 @@ describe("floodRainText", () => {
       "a 0,1 km.",
     );
   });
+
+  it("gives the clock times of a period that crosses midnight", () => {
+    const over = (from: string, to: string) =>
+      floodRainText({ ...rain, from, to }, "intersection");
+    expect(
+      over("2026-12-16T01:10:00.000Z", "2026-12-16T04:10:00.000Z"),
+    ).toStartWith("Entre 22:10 e 1:10, ");
+    expect(
+      over("2026-12-16T00:10:00.000Z", "2026-12-16T03:10:00.000Z"),
+    ).toStartWith("Entre 21:10 e 0:10, ");
+  });
 });

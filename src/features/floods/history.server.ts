@@ -4,7 +4,7 @@ import { isShown } from "./active";
 import { DAY_MS, dayOf, FIRST_DAY } from "./days";
 import type { FloodDayResponse, FloodHistoryResponse } from "./history-schemas";
 import { normalizeStreet } from "./names";
-import type { FloodRainDoc } from "./rain.server";
+import { type FloodRainDoc, RAIN_VERSION } from "./rain.server";
 import { currentFloods, isCurrent, toFlood } from "./stored.server";
 
 const TOP_STREETS = 20;
@@ -170,9 +170,9 @@ export async function loadFloodDay(
     ...base,
     readAt: read.readAt.toISOString(),
     items: docs.map(toFlood),
-    // Worked out for another read, it may be about other places or times.
-    ...(rain?.floodsReadAt?.getTime() === read.readAt.getTime() && {
-      rain: rain.items,
-    }),
+    // Worked out for another read, it may be about other places or times; by
+    // older rules, it may be wrong.
+    ...(rain?.floodsReadAt?.getTime() === read.readAt.getTime() &&
+      rain.version >= RAIN_VERSION && { rain: rain.items }),
   };
 }

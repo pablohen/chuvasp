@@ -3,7 +3,7 @@ import type { Db } from "mongodb";
 import { openTestDb } from "~/lib/test-db";
 import type { FloodDayDoc, FloodDoc } from "./collect.server";
 import { loadFloodDay, loadFloodHistory } from "./history.server";
-import type { FloodRainDoc } from "./rain.server";
+import { type FloodRainDoc, RAIN_VERSION } from "./rain.server";
 import {
   FloodDayResponseSchema,
   FloodHistoryResponseSchema,
@@ -257,7 +257,7 @@ describe.skipIf(!process.env.MONGODB_TEST_URI)("flood history", () => {
     });
   });
 
-  it("adds the rain only when it was worked out for these floods", async () => {
+  it("adds the rain only when worked out for these floods, by the current rules", async () => {
     const wet = flood("2026-12-16", "R DR. A");
     await store([wet]);
     const rain = {
@@ -270,13 +270,18 @@ describe.skipIf(!process.env.MONGODB_TEST_URI)("flood history", () => {
       },
     };
     const docs = db.collection<FloodRainDoc>("floodRain");
-    const doc = { version: 1, failedAt: null, items: rain };
+    const doc = { version: RAIN_VERSION, failedAt: null, items: rain };
     const found = async () =>
       FloodDayResponseSchema.parse(await loadFloodDay(db, "2026-12-16", NOW))
         .rain;
     expect(await found()).toBeUndefined();
     await docs.insertOne({ _id: "2026-12-16", floodsReadAt: READ, ...doc });
     expect(await found()).toEqual(rain);
+    const setVersion = (version: number) =>
+      docs.updateOne({ _id: "2026-12-16" }, { $set: { version } });
+    await setVersion(RAIN_VERSION - 1);
+    expect(await found()).toBeUndefined();
+    await setVersion(RAIN_VERSION);
     for (const floodsReadAt of [null, new Date(READ.getTime() - 1)]) {
       await docs.updateOne({ _id: "2026-12-16" }, { $set: { floodsReadAt } });
       expect(await found()).toBeUndefined();
