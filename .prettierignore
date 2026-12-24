@@ -4,4 +4,5 @@ src/routeTree.gen.ts
 .superpowers
 src/features/floods/fixtures/*.html
 src/features/floods/streets.generated.js
+src/features/month/normals.generated.js
 src/features/floods/subprefectures.json
