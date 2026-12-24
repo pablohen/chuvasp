@@ -125,7 +125,7 @@ export function FloodHistory({
   onRetry: () => void;
 }) {
   return (
-    <Stack gap="lg">
+    <Stack gap="xl">
       <Stack gap="xs">
         <Title order={1} size="h2">
           Histórico de alagamentos

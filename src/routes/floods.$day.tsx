@@ -41,7 +41,7 @@ function DayPage() {
   // Thrown from here, `notFound()` would render outside the providers.
   if (missing) return <NotFound />;
   return (
-    <ContentPage size="xl">
+    <ContentPage>
       <FloodDay
         day={day}
         data={data}

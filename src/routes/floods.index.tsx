@@ -17,7 +17,7 @@ export const Route = createFileRoute("/floods/")({
 function FloodsPage() {
   const { data, error, retry } = useFloodHistory();
   return (
-    <ContentPage>
+    <ContentPage maxWidth={1320}>
       <FloodHistory data={data} error={error} onRetry={retry} />
     </ContentPage>
   );
