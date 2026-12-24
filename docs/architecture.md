@@ -26,7 +26,7 @@ flowchart LR
 
 - **Rain and levels** read three time windows from SIBH each. If any window fails, nothing from that collector is stored and the previous data stays.
 - **Warnings** read INMET and Cemaden separately.
-- **Floods** make one request at a time to CGE: today, then yesterday while its floods may still change, then up to 6 past days missing from the history. Cut-offs stop new requests early enough to finish within the function's 60 seconds.
+- **Floods** make one request at a time to CGE: today, then yesterday until noon and for as long as one of its floods is open, then up to 6 past days missing from the history. Cut-offs stop new requests early enough to finish within the function's 60 seconds.
 
 Runs may overlap. An older run can't replace a newer one's floods, a source's last success never moves back, and two rain runs in the same 15 minutes share one snapshot.
 

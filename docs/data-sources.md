@@ -53,9 +53,11 @@ Licences and credits are in the [README](../README.md#data-licences) and on `/ab
 - It is an HTML page, one per day. The history is read from 1 January 2025.
 - The page repeats its date, a total per district and a count of passable and impassable floods. All must match what we parsed. A dry day says "Não há registros".
 - A bad date gets an empty page with an error text, not an error status.
-- Floods have a start time and sometimes an end. **CGE never closes some of them**, so its "ativo" is trusted for 24 hours only.
+- Floods have a start time and sometimes an end. **CGE never closes some of them**, so its "ativo" is trusted for 24 hours only. After that, the flood has no known end, and stays on the map until the end of the next day.
 - A flood that began before midnight stays on its own day's page, and can be closed there the next day.
 - Street names are abbreviated and sometimes misspelt, and riverside highways may be filed under a neighbouring district. There are no coordinates: see [placing floods](architecture.md#placing-floods).
+- CGE answers through a cache. For today and yesterday, a copy older than 45 minutes counts as a failure. For earlier days, the copy must have been made after the day ended.
+- The heaviest page we have seen has 68 KB. Pages over 3 MB, and floods over 5,000 characters, are refused, so a broken page can't hold up the other sources.
 - We ask one page at a time.
 
 ## GeoSampa
