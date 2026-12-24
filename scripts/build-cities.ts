@@ -1,5 +1,5 @@
 /**
- * Builds src/features/area/cities.json and city-shapes.json from IBGE's list
+ * Builds src/features/area/cities.json and public/city-shapes.json from IBGE's list
  * and mesh of São Paulo state: `bun scripts/build-cities.ts`. The responses
  * stay in .cache/cities/; delete them to get new data.
  */
@@ -104,7 +104,7 @@ await Bun.write(
   `[\n${lines(cities.map((row) => JSON.stringify(row)))}\n]\n`,
 );
 await Bun.write(
-  "src/features/area/city-shapes.json",
+  "public/city-shapes.json",
   `{\n${lines(
     Object.entries(shapes)
       .sort(([a], [b]) => a.localeCompare(b))

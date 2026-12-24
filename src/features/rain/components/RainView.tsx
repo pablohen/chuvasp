@@ -13,7 +13,7 @@ import { warningPhase } from "~/features/warnings/active";
 import { type Bounds, CITIES, scopeBounds } from "~/features/area/cities";
 import { DEFAULT_SCOPE, type Scope } from "~/features/area/regions";
 import { panelScope } from "~/features/area/scope";
-import type { CityShapes } from "~/features/area/shapes";
+import { type CityShapes, loadCityShapes } from "~/features/area/shapes";
 import { AppHeader } from "~/lib/app-header";
 import { type Position, resolveNearMe } from "../near-me";
 import {
@@ -43,6 +43,13 @@ const NO_LEVELS: LevelStation[] = [];
 const NO_FLOODS: Flood[] = [];
 /** Close enough to read the names of the streets. */
 const FLOOD_ZOOM = 15;
+
+type VisitorView = {
+  nonce: number;
+  shapes: CityShapes | null;
+  /** From `NearMeResult` when it was asked: a refresh must not move the map. */
+  far: boolean;
+};
 
 type Props = {
   search: RainSearch;
@@ -81,6 +88,22 @@ export function RainView({ search, onSearchChange }: Props) {
     (item) =>
       item.id === search.warning && warningPhase(item, nowMs) !== "ended",
   );
+  const warningId = warning?.id;
+  const [shapes, setShapes] = useState<CityShapes | null>(null);
+  const [shapesFailed, setShapesFailed] = useState(false);
+  const [shapesAttempt, setShapesAttempt] = useState(0);
+  useEffect(() => {
+    if (!warningId || shapes) return;
+    let gone = false;
+    setShapesFailed(false);
+    loadCityShapes().then(
+      (loaded) => gone || setShapes(loaded),
+      () => gone || setShapesFailed(true),
+    );
+    return () => {
+      gone = true;
+    };
+  }, [warningId, shapes, shapesAttempt]);
   const items = useMemo(() => searchItems(all, allLevels), [all, allLevels]);
   const [focus, setFocus] = useState<{
     bounds: Bounds;
@@ -145,9 +168,9 @@ export function RainView({ search, onSearchChange }: Props) {
   const [areasFailed, setAreasFailed] = useState(false);
   const [areasAttempt, setAreasAttempt] = useState(0);
 
-  const [position, setPosition] = useState<
-    (Position & { nonce: number; shapes: CityShapes | null }) | null
-  >(null);
+  const [position, setPosition] = useState<(Position & VisitorView) | null>(
+    null,
+  );
   const nearMe =
     position &&
     resolveNearMe(position, stations, position.shapes, allFloods, nowMs);
@@ -189,6 +212,7 @@ export function RainView({ search, onSearchChange }: Props) {
             <MapBoundary>
               <Suspense fallback={MAP_FALLBACK}>
                 <RainMap
+                  initialBounds={scopeBounds(search.region ?? DEFAULT_SCOPE)}
                   stations={stations}
                   window={w}
                   levels={levels}
@@ -199,6 +223,7 @@ export function RainView({ search, onSearchChange }: Props) {
                   onSelectFlood={(id) => selectFlood(id, { above: nearby })}
                   nowMs={nowMs}
                   warning={warning}
+                  shapes={shapes}
                   areas={search.areas ?? false}
                   areasAttempt={areasAttempt}
                   onAreasFailed={setAreasFailed}
@@ -238,6 +263,11 @@ export function RainView({ search, onSearchChange }: Props) {
             onScope={setScope}
             warning={warning?.id}
             onWarning={(id) => onSearchChange({ warning: id })}
+            warningAreaFailed={shapesFailed}
+            onRetryWarningArea={() => {
+              setShapesFailed(false);
+              setShapesAttempt((n) => n + 1);
+            }}
             showFloods={search.floods !== false}
             onShowFloods={(on) =>
               onSearchChange({ floods: on ? undefined : false })
@@ -263,9 +293,12 @@ export function RainView({ search, onSearchChange }: Props) {
                 result={nearMe}
                 onPosition={(p, shapes) => {
                   setCity(null);
+                  const found = resolveNearMe(p, stations, shapes);
+                  const far = found.kind === "ok" && found.far;
                   setPosition((old) => ({
                     ...p,
                     shapes,
+                    far,
                     nonce: (old?.nonce ?? 0) + 1,
                   }));
                 }}

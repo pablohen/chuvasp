@@ -158,6 +158,9 @@ type Props = {
   onScope: (scope: Scope) => void;
   warning: string | undefined;
   onWarning: (id: string | undefined) => void;
+  /** The borders the chosen warning's area needs didn't load. */
+  warningAreaFailed: boolean;
+  onRetryWarningArea: () => void;
   showFloods: boolean;
   onShowFloods: (on: boolean) => void;
   flood: string | undefined;
@@ -346,6 +349,8 @@ export function RainPanel({
   onScope,
   warning,
   onWarning,
+  warningAreaFailed,
+  onRetryWarningArea,
   showFloods,
   onShowFloods,
   flood,
@@ -497,6 +502,28 @@ export function RainPanel({
                     scope={scope}
                     onScope={onScope}
                   />
+                  {/* Always there, or a screen reader may miss the message. */}
+                  <div role="status">
+                    {warning && warningAreaFailed && (
+                      <Text size="xs" fw={600}>
+                        Não foi possível mostrar a área do aviso.
+                      </Text>
+                    )}
+                  </div>
+                  {warning && warningAreaFailed && (
+                    <Button
+                      variant="light"
+                      size="xs"
+                      mt={4}
+                      onClick={() => {
+                        onRetryWarningArea();
+                        // This button goes at once, and would take the focus.
+                        warningsRef.current?.focus({ preventScroll: true });
+                      }}
+                    >
+                      Tentar de novo
+                    </Button>
+                  )}
                 </section>
               )}
               {data.floods && !hasFloods(scope) && (

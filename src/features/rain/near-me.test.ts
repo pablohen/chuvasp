@@ -1,9 +1,9 @@
 import { describe, expect, it } from "bun:test";
-import { loadCityShapes } from "../area/shapes";
+import type { CityShapes } from "../area/shapes";
 import { resolveNearMe } from "./near-me";
 import type { Flood, Station } from "./schemas";
 
-const shapes = await loadCityShapes();
+const shapes: CityShapes = await Bun.file("public/city-shapes.json").json();
 const NOW = Date.parse("2026-12-22T21:00:00Z");
 const SE = { lat: -23.5503, lon: -46.6339 };
 /** Stations going north from Sé, about 1.1 km apart, listed farthest first. */

@@ -7,6 +7,8 @@ import {
   Popup,
 } from "maplibre-gl";
 import { useEffect, useMemo, useRef, useState } from "react";
+import type { Bounds } from "~/features/area/cities";
+import type { CityShapes } from "~/features/area/shapes";
 import { shortMoment } from "~/lib/dates";
 import { createBaseMap } from "~/lib/base-map";
 import { toFloodFeatures } from "~/features/floods/components/floods";
@@ -32,11 +34,9 @@ import { MapNotice } from "./MapNotice";
 
 const CREDITS =
   'Chuva e rios: <a href="https://cth.daee.sp.gov.br/sibh/" target="_blank" rel="noreferrer">SIBH / SP Águas</a> | Alagamentos: <a href="https://www.cgesp.org/" target="_blank" rel="noreferrer">CGE</a>, em ruas do <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap</a> | Áreas estimadas: <a href="https://geosampa.prefeitura.sp.gov.br/" target="_blank" rel="noreferrer">GeoSampa</a>';
-/** The metro area: [west, south, east, north]. */
-const METRO_BOUNDS: [number, number, number, number] = [
-  -47.25, -24.1, -45.65, -23.15,
-];
 const STATION_ZOOM = 12;
+/** Wide enough to show a station more than 15 km away. */
+const FAR_ZOOM = 9;
 /** The panel covers the left on desktop and the bottom 45% on phones. */
 function panelPadding(container: HTMLElement) {
   return container.clientWidth >= 768
@@ -108,6 +108,8 @@ function popupContent(s: Station | LevelStation): HTMLElement {
 }
 
 type MapProps = {
+  /** What it opens on; later changes do nothing. */
+  initialBounds: Bounds;
   stations: Station[];
   window: RainWindow;
   levels: LevelStation[];
@@ -119,6 +121,8 @@ type MapProps = {
   nowMs: number;
   /** The warning whose area is drawn. */
   warning: Warning | undefined;
+  /** The cities' borders, once loaded. */
+  shapes: CityShapes | null;
   /** Whether to show the estimated flood areas. */
   areas: boolean;
   /** A new number loads their images again. */
@@ -126,16 +130,20 @@ type MapProps = {
   onAreasFailed: (failed: boolean) => void;
   /** An area to show; `nonce` changes on every request. */
   focus: {
-    bounds: [number, number, number, number];
+    bounds: Bounds;
     nonce: number;
     maxZoom?: number;
   } | null;
-  /** The visitor's position; `nonce` changes on every request. */
-  visitor: { lat: number; lon: number; nonce: number } | null;
+  /**
+   * The visitor's position; `nonce` changes on every request. `far` is from
+   * `NearMeResult`.
+   */
+  visitor: { lat: number; lon: number; nonce: number; far: boolean } | null;
 };
 
 /** Rain map. Browser-only: load it through React.lazy behind <ClientOnly>. */
 export default function RainMap({
+  initialBounds,
   stations,
   window: rainWindow,
   levels,
@@ -146,6 +154,7 @@ export default function RainMap({
   onSelectFlood,
   nowMs,
   warning,
+  shapes,
   areas,
   areasAttempt,
   onAreasFailed,
@@ -168,12 +177,13 @@ export default function RainMap({
     [stations, rainWindow],
   );
   const levelFeatures = useMemo(() => toLevelFeatures(levels), [levels]);
-  const area = useMemo(() => toArea(warning), [warning]);
+  const area = useMemo(() => toArea(warning, shapes), [warning, shapes]);
   const floodFeatures = useMemo(
     () => toFloodFeatures(floods, selectedFlood, nowMs),
     [floods, selectedFlood, nowMs],
   );
   const now = {
+    initialBounds,
     features,
     levelFeatures,
     area,
@@ -192,7 +202,7 @@ export default function RainMap({
     const base = createBaseMap({
       container: containerRef.current,
       scheme: latest.current.scheme,
-      bounds: METRO_BOUNDS,
+      bounds: latest.current.initialBounds,
       fitBoundsOptions: { padding: panelPadding(containerRef.current) },
       credits: CREDITS,
       onStyle: (styled, styleScheme) => {
@@ -321,7 +331,7 @@ export default function RainMap({
     marker.getElement().setAttribute("aria-label", "Sua localização");
     map.easeTo({
       center: at,
-      zoom: STATION_ZOOM,
+      zoom: visitor.far ? FAR_ZOOM : STATION_ZOOM,
       padding: panelPadding(map.getContainer()),
       duration: 800,
     });

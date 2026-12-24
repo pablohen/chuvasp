@@ -32,7 +32,7 @@ import {
   type Scheme,
   WARNING_COLORS,
 } from "../bands";
-import metroCities from "../metro-cities.json";
+import type { CityShapes } from "~/features/area/shapes";
 import type { LevelStation, Station, Warning } from "../schemas";
 import { type Band, bandOf, rainOf } from "../view";
 import type { RainWindow } from "../windows";
@@ -46,13 +46,16 @@ const TAP_PX = 14;
 /** Level icons sit this far right of their station, times their size. */
 const LEVEL_SHIFT_PX = 18;
 /** Zoom and icon size, interpolated in between. */
-const LEVEL_SIZES = [
+export const LEVEL_SIZES = [
+  [5, 0.35],
   [8, 0.6],
   [13, 1.1],
 ] as const;
 
-function levelShift(zoom: number): number {
-  const [[z0, s0], [z1, s1]] = LEVEL_SIZES;
+export function levelShift(zoom: number): number {
+  const [far, middle, close] = LEVEL_SIZES;
+  const [[z0, s0], [z1, s1]] =
+    zoom < middle[0] ? [far, middle] : [middle, close];
   const t = Math.min(1, Math.max(0, (zoom - z0) / (z1 - z0)));
   return LEVEL_SHIFT_PX * (s0 + t * (s1 - s0));
 }
@@ -81,7 +84,7 @@ export function toFeatures(
   };
 }
 
-function circlePaint(scheme: Scheme): CircleLayerSpecification["paint"] {
+export function circlePaint(scheme: Scheme): CircleLayerSpecification["paint"] {
   const neutral = NEUTRAL[scheme];
   const rain = RAIN_COLORS[scheme];
   const byLevel = (
@@ -112,6 +115,9 @@ function circlePaint(scheme: Scheme): CircleLayerSpecification["paint"] {
       "interpolate",
       ["linear"],
       ["zoom"],
+      // The whole state, with a thousand stations.
+      5,
+      byLevel(1.5, 1.5, [3, 3.5, 4.5, 5.5, 6.5]),
       8,
       byLevel(2.5, 2.5, [4.5, 5.5, 6.5, 8, 9.5]),
       13,
@@ -138,18 +144,18 @@ export function toLevelFeatures(
   };
 }
 
-/** The municipalities a warning covers. */
+/** The municipalities a warning covers; none before the borders load. */
 export function toArea(
   warning: Warning | undefined,
+  shapes: CityShapes | null,
 ): FeatureCollection<MultiPolygon, { severity: number }> {
-  const rings = metroCities as unknown as Record<string, [number, number][][]>;
   return {
     type: "FeatureCollection",
-    features: (warning?.cities ?? []).map((code) => ({
+    features: ((shapes && warning?.cities) || []).map((code) => ({
       type: "Feature",
       geometry: {
         type: "MultiPolygon",
-        coordinates: (rings[code] ?? []).map((ring) => [ring]),
+        coordinates: (shapes?.[code] ?? []).map((ring) => [ring]),
       },
       properties: { severity: warning?.severity ?? 1 },
     })),
@@ -188,7 +194,10 @@ export function addLayers(
     id: `${WARNING}-line`,
     type: "line",
     source: WARNING,
-    paint: { "line-color": color, "line-width": 1.5 },
+    paint: {
+      "line-color": color, // Thinner over the state: a warning may cover hundreds of cities.
+      "line-width": ["interpolate", ["linear"], ["zoom"], 6, 0.5, 9, 1.5],
+    },
   });
   map.addSource(SOURCE, { type: "geojson", data: data.features });
   map.addLayer({
@@ -212,13 +221,7 @@ export function addLayers(
     source: LEVELS,
     layout: {
       "icon-image": ["concat", "level-", ["get", "icon"]],
-      "icon-size": [
-        "interpolate",
-        ["linear"],
-        ["zoom"],
-        ...LEVEL_SIZES[0],
-        ...LEVEL_SIZES[1],
-      ],
+      "icon-size": ["interpolate", ["linear"], ["zoom"], ...LEVEL_SIZES.flat()],
       // Most level stations share their spot with a rain one.
       "icon-offset": [LEVEL_SHIFT_PX, 0],
       // Every station shows, however crowded; moving ones on top.

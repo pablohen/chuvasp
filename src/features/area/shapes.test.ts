@@ -1,8 +1,25 @@
-import { describe, expect, it } from "bun:test";
+import { afterEach, describe, expect, it, spyOn } from "bun:test";
 import { CITIES } from "./cities";
-import { citiesNear, loadCityShapes } from "./shapes";
+import { citiesNear, type CityShapes, loadCityShapes } from "./shapes";
 
-const shapes = await loadCityShapes();
+const shapes: CityShapes = await Bun.file("public/city-shapes.json").json();
+
+describe("loadCityShapes", () => {
+  const fetched = spyOn(globalThis, "fetch");
+  const answer = (status: number) =>
+    fetched.mockImplementation((async () =>
+      Response.json(shapes, { status })) as unknown as typeof fetch);
+  afterEach(() => fetched.mockRestore());
+
+  it("tries again after a failure, then keeps the borders", async () => {
+    answer(500);
+    await expect(loadCityShapes()).rejects.toThrow("HTTP 500");
+    answer(200);
+    expect(Object.keys(await loadCityShapes())).toHaveLength(645);
+    await loadCityShapes();
+    expect(fetched).toHaveBeenCalledTimes(2);
+  });
+});
 
 describe("citiesNear", () => {
   const near = (lat: number, lon: number) =>

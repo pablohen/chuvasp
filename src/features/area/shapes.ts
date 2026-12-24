@@ -11,9 +11,11 @@ let loading: Promise<CityShapes> | undefined;
  * load is tried again on the next call.
  */
 export function loadCityShapes(): Promise<CityShapes> {
-  loading ??= import("./city-shapes.json").then(
-    (module) => module.default as unknown as CityShapes,
-  );
+  // Not an import(): browsers may remember a failed one until a reload.
+  loading ??= fetch("/city-shapes.json").then((response) => {
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    return response.json() as Promise<CityShapes>;
+  });
   loading.catch(() => {
     loading = undefined;
   });

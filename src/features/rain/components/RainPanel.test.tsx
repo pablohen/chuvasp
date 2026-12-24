@@ -17,6 +17,8 @@ type Areas = Pick<
   | "scope"
   | "visitorCities"
   | "cityNote"
+  | "warning"
+  | "warningAreaFailed"
 >;
 const render = (props: Partial<Areas> = {}) =>
   renderToStaticMarkup(
@@ -60,6 +62,8 @@ const render = (props: Partial<Areas> = {}) =>
         scope="grande-sao-paulo"
         onScope={() => {}}
         warning={undefined}
+        warningAreaFailed={false}
+        onRetryWarningArea={() => {}}
         onWarning={() => {}}
         showFloods
         onShowFloods={() => {}}
@@ -226,6 +230,17 @@ describe("RainPanel", () => {
     );
     // The list below shows it already.
     expect(render({ chosenFlood })).not.toContain("R ESCOLHIDA");
+  });
+
+  it("says when the chosen warning's area couldn't load", () => {
+    const FAILED = "Não foi possível mostrar a área do aviso.";
+    const data = withWarnings([warning]);
+    const failed = { data, warningAreaFailed: true };
+    const html = render({ ...failed, warning: warning.id });
+    expect(html).toContain(FAILED);
+    expect(html).toContain("Tentar de novo");
+    expect(render(failed)).not.toContain(FAILED);
+    expect(render({ data, warning: warning.id })).not.toContain(FAILED);
   });
 
   it("offers what is near right after the search", () => {
