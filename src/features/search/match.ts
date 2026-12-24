@@ -1,4 +1,4 @@
-import { CITIES } from "../area/cities";
+import { CITIES, middleOf } from "../area/cities";
 import type { LevelStation, RainSearch, Station } from "../rain/schemas";
 import { nearest, shortName, visibleStations } from "../rain/view";
 import type { RainWindow } from "../rain/windows";
@@ -98,9 +98,7 @@ export function cityNote(
   const city = CITIES.get(code);
   const stations = visibleStations(all, w);
   if (!city || stations.some((s) => s.city === city.name)) return null;
-  const [west, south, east, north] = city.bounds;
-  const middle = { lat: (south + north) / 2, lon: (west + east) / 2 };
-  const [closest] = nearest(stations, middle, 1);
+  const [closest] = nearest(stations, middleOf(city), 1);
   if (!closest) return null;
   const where = `${closest.station.city}, a ${Math.round(closest.km)} km.`;
   if (all.some((s) => s.city === city.name))
