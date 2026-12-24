@@ -19,7 +19,7 @@ export type Scope = RegionSlug | "state";
 export const DEFAULT_SCOPE = "grande-sao-paulo" satisfies Scope;
 
 /**
- * IBGE's intermediate regions, in the panel's order. Only the capital's is
+ * IBGE's intermediate regions, from A to Z as in the panel. Only the capital's is
  * split, by its two immediate regions, so that the metro area is one.
  */
 export const REGIONS: readonly {
@@ -28,30 +28,30 @@ export const REGIONS: readonly {
   /** IBGE's name. */
   ibge: string;
 }[] = [
-  { slug: "grande-sao-paulo", name: "Grande São Paulo", ibge: "São Paulo" },
-  { slug: "santos", name: "Santos", ibge: "Santos" },
+  { slug: "aracatuba", name: "Araçatuba", ibge: "Araçatuba" },
+  { slug: "araraquara", name: "Araraquara", ibge: "Araraquara" },
+  { slug: "bauru", name: "Bauru", ibge: "Bauru" },
   { slug: "campinas", name: "Campinas", ibge: "Campinas" },
+  { slug: "grande-sao-paulo", name: "Grande São Paulo", ibge: "São Paulo" },
+  { slug: "marilia", name: "Marília", ibge: "Marília" },
+  {
+    slug: "presidente-prudente",
+    name: "Presidente Prudente",
+    ibge: "Presidente Prudente",
+  },
+  { slug: "ribeirao-preto", name: "Ribeirão Preto", ibge: "Ribeirão Preto" },
+  { slug: "santos", name: "Santos", ibge: "Santos" },
+  {
+    slug: "sao-jose-do-rio-preto",
+    name: "São José do Rio Preto",
+    ibge: "São José do Rio Preto",
+  },
   {
     slug: "sao-jose-dos-campos",
     name: "São José dos Campos",
     ibge: "São José dos Campos",
   },
   { slug: "sorocaba", name: "Sorocaba", ibge: "Sorocaba" },
-  { slug: "ribeirao-preto", name: "Ribeirão Preto", ibge: "Ribeirão Preto" },
-  { slug: "araraquara", name: "Araraquara", ibge: "Araraquara" },
-  { slug: "bauru", name: "Bauru", ibge: "Bauru" },
-  { slug: "marilia", name: "Marília", ibge: "Marília" },
-  {
-    slug: "sao-jose-do-rio-preto",
-    name: "São José do Rio Preto",
-    ibge: "São José do Rio Preto",
-  },
-  { slug: "aracatuba", name: "Araçatuba", ibge: "Araçatuba" },
-  {
-    slug: "presidente-prudente",
-    name: "Presidente Prudente",
-    ibge: "Presidente Prudente",
-  },
 ];
 
 export const SCOPES: readonly Scope[] = [

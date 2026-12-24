@@ -1,11 +1,18 @@
 import { describe, expect, it } from "bun:test";
 import { CITIES, scopeBounds } from "./cities";
-import { DEFAULT_SCOPE, REGIONS, scopeName } from "./regions";
+import { DEFAULT_SCOPE, REGIONS, SCOPES, scopeName } from "./regions";
 
 describe("REGIONS", () => {
-  it("starts with the metro area, and names the whole state", () => {
+  it("goes from A to Z, with the whole state last", () => {
+    const names = REGIONS.map((r) => r.name);
+    expect(names).toEqual(
+      names.toSorted((a, b) => a.localeCompare(b, "pt-BR")),
+    );
+    expect(SCOPES.at(-1)).toBe("state");
+  });
+
+  it("names the regions and the whole state", () => {
     expect(REGIONS).toHaveLength(12);
-    expect(REGIONS[0]?.slug).toBe(DEFAULT_SCOPE);
     expect(scopeName(DEFAULT_SCOPE)).toBe("Grande São Paulo");
     expect(scopeName("campinas")).toBe("Campinas");
     expect(scopeName("state")).toBe("Todo o estado");
