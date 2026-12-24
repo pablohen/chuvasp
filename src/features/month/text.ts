@@ -57,19 +57,24 @@ export function verdictOf(station: MonthStation, month: Period): Verdict {
   return more > 0 ? "above" : "below";
 }
 
+/** "Dezembro até ontem", or "Dezembro" when it is over. */
+function periodText(month: Period, nowMs: number): string {
+  if (isOver(month)) return nameOf(month);
+  const lastDay = Number(month.until.slice(8));
+  const until =
+    month.until === dayOf(nowMs - DAY_MS)
+      ? "ontem"
+      : `o dia ${lastDay === 1 ? "1º" : lastDay}`;
+  return `${nameOf(month)} até ${until}`;
+}
+
 /** `station` is undefined when it has no day with data in the month. */
 export function monthText(
   station: MonthStation | undefined,
   month: Period,
   nowMs: number,
 ): string {
-  const over = isOver(month);
-  const lastDay = Number(month.until.slice(8));
-  const until =
-    month.until === dayOf(nowMs - DAY_MS)
-      ? "ontem"
-      : `o dia ${lastDay === 1 ? "1º" : lastDay}`;
-  const period = `${nameOf(month)}${over ? "" : ` até ${until}`}`;
+  const period = periodText(month, nowMs);
   if (!station) return `${period}: sem dados.`;
 
   const total = daysIn(month);
@@ -80,7 +85,7 @@ export function monthText(
   return [
     `${period}: ${mmText(station.mm)}, com dados de ${station.days} de ${total} ${total === 1 ? "dia" : "dias"}.`,
     station.usual !== null &&
-      `Usual para o mês${over ? "" : " inteiro"}: ${mmText(Math.round(station.usual))}.`,
+      `Usual para o mês${isOver(month) ? "" : " inteiro"}: ${mmText(Math.round(station.usual))}.`,
     station.suspect ? SUSPECT : verdict && VERDICTS[verdict],
   ]
     .filter(Boolean)
@@ -97,9 +102,10 @@ export function monthLine(
   nowMs: number,
 ): string | null {
   if (isOver(month)) return null;
-  if (stations.some((s) => s && hasEnoughDays(s.days, daysIn(month))))
-    return null;
-  return stations.some(Boolean)
-    ? `${nameOf(month)}: ainda há dados de poucos dias.`
+  const total = daysIn(month);
+  const most = Math.max(0, ...stations.map((s) => s?.days ?? 0));
+  if (hasEnoughDays(most, total)) return null;
+  return most > 0
+    ? `${periodText(month, nowMs)}: há dados de no máximo ${most} de ${total} dias.`
     : monthText(undefined, month, nowMs);
 }

@@ -426,7 +426,7 @@ describe("CityPage", () => {
     });
 
     describe("with few days", () => {
-      const LINE = "|Dezembro: ainda há dados de poucos dias.|";
+      const LINE = "|Dezembro até ontem: há dados de no máximo 1 de 21 dias.|";
       const november = (...stations: RainMonth["stations"]): RainMonth => ({
         month: "2026-11",
         until: "2026-11-30",
@@ -480,7 +480,7 @@ describe("CityPage", () => {
           "|Posto 3||Novembro: sem dados.|",
         ])
           expect(text).toContain(words);
-        expect(text).not.toContain("Dezembro até ontem");
+        expect(text.match(/Dezembro/g)).toHaveLength(1);
       });
 
       it("counts each station's days when one has enough of them", () => {

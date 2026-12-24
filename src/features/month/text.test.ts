@@ -241,11 +241,19 @@ describe("monthLine", () => {
 
   it("speaks for all the stations when none has enough days", () => {
     expect(monthLine([few, undefined], current, NOON)).toBe(
-      "Janeiro: ainda há dados de poucos dias.",
+      "Janeiro até ontem: há dados de no máximo 5 de 14 dias.",
     );
     // One that passed the usual is no reason to speak of the others.
     expect(monthLine([few, station({ days: 5, mm: 251 })], current, NOON)).toBe(
-      "Janeiro: ainda há dados de poucos dias.",
+      "Janeiro até ontem: há dados de no máximo 5 de 14 dias.",
+    );
+  });
+
+  it("gives the most days that any of them has, to the last day read", () => {
+    const month = { ...current, until: "2027-01-13" };
+    const most = station({ days: 11 });
+    expect(monthLine([few, most, undefined, few], month, NOON)).toBe(
+      "Janeiro até o dia 13: há dados de no máximo 11 de 13 dias.",
     );
   });
 
