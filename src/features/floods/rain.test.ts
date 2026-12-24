@@ -181,6 +181,10 @@ const at = (flood: Flood, ...rows: [number, number][]): Reading[] =>
     mm,
   }));
 
+/** Every 10th minute from `first` to `last`. */
+const every10 = (first: number, last: number) =>
+  Array.from({ length: (last - first) / 10 + 1 }, (_, i) => first + i * 10);
+
 describe("rainNear", () => {
   const near = [
     { gauge: gauge("first", 0.5), km: 0.5 },
@@ -193,11 +197,12 @@ describe("rainNear", () => {
   ];
 
   test("sums from 2 h before, excluded, to 1 h after, included", () => {
+    const inside = every10(-110, 60).map((m): [number, number] => [
+      m,
+      m === -110 ? 1 : m === 0 ? 2 : m === 60 ? 4 : 0,
+    ]);
     const readings = new Map([
-      [
-        "first",
-        at(getulina, [-120, 100], [-110, 1], [0, 2], [60, 4], [70, 100]),
-      ],
+      ["first", at(getulina, [-120, 100], ...inside, [70, 100])],
     ]);
     expect(rainNear(getulina, near, readings)).toEqual({
       station: "Estação first",
@@ -229,6 +234,39 @@ describe("rainNear", () => {
       ["second", at(getulina, ...wet)],
     ]);
     expect(rainNear(getulina, near, readings)?.station).toBe("Estação second");
+  });
+
+  const second = at(getulina, ...wet);
+  /** A reading of 1 mm every 10 minutes. */
+  const regular = (minutes: number[]) =>
+    at(getulina, ...minutes.map((m): [number, number] => [m, 1]));
+
+  test("skips a 10-minute gauge with 1 reading an hour", () => {
+    const patchy = [...every10(-360, -120), -90, -30, 30, ...every10(70, 360)];
+    const readings = new Map([
+      ["first", regular(patchy)],
+      ["second", second],
+    ]);
+    expect(rainNear(getulina, near, readings)?.station).toBe("Estação second");
+  });
+
+  test("counts a 10-minute gauge with one reading missing", () => {
+    const minutes = every10(-110, 60).filter((m) => m !== 0);
+    const readings = new Map([["first", regular(minutes)]]);
+    expect(rainNear(getulina, near, readings)?.mm).toBe(17);
+  });
+
+  test("needs 80% of the readings the spacing promises", () => {
+    const short = (missing: number) =>
+      new Map([["first", regular(every10(-110, 60).toSpliced(4, missing))]]);
+    expect(rainNear(getulina, near, short(3))?.mm).toBe(15);
+    expect(rainNear(getulina, near, short(4))).toBeNull();
+  });
+
+  test("counts an hourly gauge with its 3 readings", () => {
+    // Newest first, as SIBH sends them.
+    const readings = new Map([["first", second.toReversed()]]);
+    expect(rainNear(getulina, near, readings)?.mm).toBe(6);
   });
 
   test("is null without a gauge to use", () => {

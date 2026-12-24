@@ -37,6 +37,8 @@ const STUCK_SHARE = 0.1;
 const STUCK_MEDIAN_MM = 10;
 /** and there are this many of them. */
 const STUCK_OTHERS = 3;
+/** With fewer of its readings than this, a total would look like little rain. */
+const MIN_READ_SHARE = 0.8;
 
 /** Every reading of at most 10 stations, stamped in UTC. */
 export const readingsUrl = (ids: string[], from: Date, to: Date) => {
@@ -117,6 +119,12 @@ function median(values: number[]) {
   );
 }
 
+/** A gauge's usual time between readings; SIBH's own figure is unreliable. */
+function spacing(readings: Reading[]) {
+  const times = readings.map((r) => r.at).sort((a, b) => a - b);
+  return median(times.slice(1).map((at, i) => at - (times[i] ?? at)));
+}
+
 /** Without the gauges stuck near zero among wet ones. */
 export function trusted(
   readings: Map<string, Reading[]>,
@@ -136,7 +144,8 @@ export function trusted(
 
 /**
  * The rain at the nearest gauge that read in each of the hours around the
- * flood's start, or null when none did: missing is not zero.
+ * flood's start, with few readings missing, or null when none did: missing is
+ * not zero.
  */
 export function rainNear(
   flood: Flood,
@@ -147,11 +156,11 @@ export function rainNear(
   const from = start - RAIN_BEFORE_MS;
   const to = start + RAIN_AFTER_MS;
   for (const { gauge, km } of near) {
-    const rows = (readings.get(gauge.id) ?? []).filter(
-      (r) => r.at > from && r.at <= to,
-    );
+    const all = readings.get(gauge.id) ?? [];
+    const rows = all.filter((r) => r.at > from && r.at <= to);
     const hours = new Set(rows.map((r) => Math.ceil((r.at - from) / HOUR_MS)));
     if (hours.size < (to - from) / HOUR_MS) continue;
+    if (rows.length < (MIN_READ_SHARE * (to - from)) / spacing(all)) continue;
     return {
       station: gauge.name,
       km,
