@@ -82,6 +82,7 @@ export function WarningList({
   onSelect,
   scope,
   onScope,
+  visitorCities,
 }: {
   warnings: NonNullable<NowResponse["warnings"]>;
   nowMs: number;
@@ -89,8 +90,10 @@ export function WarningList({
   onSelect: (id: string | undefined) => void;
   scope: Scope;
   onScope: (scope: Scope) => void;
+  /** Empty unless "Perto de mim" is open. */
+  visitorCities: string[];
 }) {
-  const { here, elsewhere } = warningsIn(warnings.items, scope);
+  const { here, elsewhere } = warningsIn(warnings.items, scope, visitorCities);
   // A chosen one is on the map, so it stays in the list wherever it is.
   const chosen = elsewhere.filter((w) => w.id === selected);
   const others = elsewhereText(
@@ -101,7 +104,7 @@ export function WarningList({
   const active = items.filter((w) => warningPhase(w, nowMs) === "active");
   const upcoming = items.filter((w) => warningPhase(w, nowMs) !== "active");
   const noneHere = !here.some((w) => warningPhase(w, nowMs) === "active");
-  const problems = sourceProblems(warnings, nowMs);
+  const problems = sourceProblems(warnings, nowMs, scope);
   const rows = (list: Warning[], label: string) => (
     <Stack component="ul" gap={0} m={0} p={0} aria-label={label}>
       {list.map((w) => (

@@ -103,28 +103,58 @@ describe("sourceProblems", () => {
   const ok = { lastSuccessAt: "2026-12-23T20:45:00.000Z", failing: false };
 
   it("says nothing when both work", () => {
-    expect(sourceProblems({ inmet: ok, cemaden: ok }, NOW)).toEqual([]);
+    expect(
+      sourceProblems({ inmet: ok, cemaden: ok, statewide: true }, NOW, "state"),
+    ).toEqual([]);
   });
 
   it("names a failing source and the age of its data", () => {
     const failing = { ...ok, failing: true };
-    expect(sourceProblems({ inmet: failing, cemaden: ok }, NOW)).toEqual([
+    expect(
+      sourceProblems(
+        { inmet: failing, cemaden: ok, statewide: true },
+        NOW,
+        "state",
+      ),
+    ).toEqual([
       "Não foi possível consultar o INMET agora. Última consulta: há 15 min.",
     ]);
   });
 
   it("names a source that was never read", () => {
     const never = { lastSuccessAt: null, failing: false };
-    expect(sourceProblems({ inmet: ok, cemaden: never }, NOW)).toEqual([
-      "Não foi possível consultar o Cemaden agora.",
-    ]);
+    expect(
+      sourceProblems(
+        { inmet: ok, cemaden: never, statewide: true },
+        NOW,
+        "state",
+      ),
+    ).toEqual(["Não foi possível consultar o Cemaden agora."]);
   });
 
   it("doesn't trust a read that is too old", () => {
     const old = { lastSuccessAt: "2026-12-23T19:00:00.000Z", failing: false };
-    expect(sourceProblems({ inmet: old, cemaden: ok }, NOW)).toEqual([
+    expect(
+      sourceProblems(
+        { inmet: old, cemaden: ok, statewide: true },
+        NOW,
+        "state",
+      ),
+    ).toEqual([
       "Não foi possível consultar o INMET agora. Última consulta: há 2 h.",
     ]);
+  });
+});
+
+describe("sourceProblems outside the metro area", () => {
+  it("says when the last read didn't cover the state", () => {
+    const ok = { lastSuccessAt: "2026-12-23T20:45:00.000Z", failing: false };
+    const old = { inmet: ok, cemaden: ok };
+    const unread =
+      "Os avisos de fora da Grande São Paulo ainda não foram consultados.";
+    expect(sourceProblems(old, NOW, "campinas")).toEqual([unread]);
+    expect(sourceProblems(old, NOW, "state")).toEqual([unread]);
+    expect(sourceProblems(old, NOW, "grande-sao-paulo")).toEqual([]);
   });
 });
 
@@ -146,7 +176,19 @@ describe("warningsLine", () => {
     ...rest,
   });
   const line = (items: Warning[], inmet: SourceStatus = ok) =>
-    warningsLine({ inmet, cemaden: ok, items }, nowMs);
+    warningsLine(
+      { inmet, cemaden: ok, items, statewide: true },
+      nowMs,
+      "campinas",
+    );
+
+  it("never passes a read of the metro area only for no warnings", () => {
+    const old = { inmet: ok, cemaden: ok, items: [] };
+    expect(warningsLine(old, nowMs, "campinas")).toBe(
+      "Não foi possível consultar todos os avisos oficiais.",
+    );
+    expect(warningsLine(old, nowMs, "grande-sao-paulo")).toBeNull();
+  });
 
   it("counts the warnings in force only", () => {
     const later = "2026-12-23T03:00:00.000Z";

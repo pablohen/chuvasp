@@ -253,10 +253,13 @@ describe("RainPanel", () => {
   it("says what the estimated areas are, and aren't, while they show", () => {
     const LABEL = "Áreas de inundação estimadas";
     const NOTE =
-      "Estimativa da Prefeitura para uma chuva que ocorre, em média, uma vez a cada 100 anos. Não mostra onde está alagado agora, e fora dela também pode alagar. Só nas bacias já estudadas pela Prefeitura.";
+      "Só para a capital: estimativa da Prefeitura de São Paulo para uma chuva que ocorre, em média, uma vez a cada 100 anos. Não mostra onde está alagado agora, e fora dela também pode alagar. Só nas bacias já estudadas pela Prefeitura.";
     expect(render()).toContain(LABEL);
-    expect(render()).not.toContain("Estimativa da Prefeitura");
+    expect(render()).not.toContain("estimativa da Prefeitura");
     expect(render({ showAreas: true })).toContain(NOTE);
+    const UNKNOWN = "Nesta região não há estimativa";
+    expect(render({ showAreas: true })).not.toContain(UNKNOWN);
+    expect(render({ showAreas: true, scope: "campinas" })).toContain(UNKNOWN);
   });
 
   it("keeps the areas' switch and note without readings", () => {
@@ -273,9 +276,9 @@ describe("RainPanel", () => {
     ]) {
       const off = render(props);
       expect(off).toContain("Áreas de inundação estimadas");
-      expect(off).not.toContain("Estimativa da Prefeitura");
+      expect(off).not.toContain("estimativa da Prefeitura");
       const on = render({ ...props, showAreas: true, areasFailed: true });
-      expect(on).toContain("Estimativa da Prefeitura");
+      expect(on).toContain("estimativa da Prefeitura");
       expect(on).toContain("Só nas bacias já estudadas pela Prefeitura.");
       expect(on).toContain("Carregar as áreas de novo");
     }

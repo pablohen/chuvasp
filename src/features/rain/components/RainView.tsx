@@ -146,7 +146,10 @@ export function RainView({ search, onSearchChange }: Props) {
     setFocus((old) => ({ bounds, nonce: (old?.nonce ?? 0) + 1 }));
   /** The city picked in the search, until something else is chosen. */
   const [city, setCity] = useState<string | null>(null);
+  /** Raised to drop an answer that "Perto de mim" still awaits. */
+  const [nearCancel, setNearCancel] = useState(0);
   const pick = (item: SearchItem) => {
+    setNearCancel((n) => n + 1);
     setReveal(null);
     setCity(null);
     if (item.kind === "city") {
@@ -178,6 +181,7 @@ export function RainView({ search, onSearchChange }: Props) {
   const setScope = (next: Scope) => {
     // By hand: the region is no longer the visitor's.
     setPosition(null);
+    setNearCancel((n) => n + 1);
     setCity(null);
     goTo(scopeBounds(next));
     onSearchChange({ region: next === DEFAULT_SCOPE ? undefined : next });
@@ -248,7 +252,7 @@ export function RainView({ search, onSearchChange }: Props) {
             selected={selected}
             onSelect={(id) => select(id)}
             search={<SearchBox items={items} onPick={pick} />}
-            cityNote={city && cityNote(city, all)}
+            cityNote={city && cityNote(city, all, w)}
             showLevels={search.levels ?? false}
             onShowLevels={(on) =>
               onSearchChange({ levels: on ? true : undefined })
@@ -290,6 +294,7 @@ export function RainView({ search, onSearchChange }: Props) {
                 window={w}
                 rainNote={data ? rainNote(data, refreshFailed, nowMs) : null}
                 onClose={() => setPosition(null)}
+                cancel={nearCancel}
                 result={nearMe}
                 onPosition={(p, shapes) => {
                   setCity(null);

@@ -59,7 +59,12 @@ describe.skipIf(!process.env.MONGODB_TEST_URI)("buildNow", () => {
       stations: [],
       sources: [{ id: "rain", lastSuccessAt: null, failing: false }],
       levels: { status: NEVER_READ, stations: [] },
-      warnings: { inmet: NEVER_READ, cemaden: NEVER_READ, items: [] },
+      warnings: {
+        inmet: NEVER_READ,
+        cemaden: NEVER_READ,
+        statewide: false,
+        items: [],
+      },
       floods: { status: NEVER_READ, items: [] },
     });
   });

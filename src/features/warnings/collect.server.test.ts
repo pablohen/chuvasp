@@ -51,6 +51,17 @@ describe.skipIf(!process.env.MONGODB_TEST_URI)("collectWarnings", () => {
     });
   });
 
+  it("knows whether the last reads covered the whole state", async () => {
+    expect((await loadWarnings(db)).statewide).toBe(false);
+    await collectWarnings(db, AT, feeds(inmet, cemaden));
+    expect((await loadWarnings(db)).statewide).toBe(true);
+    // A version from before the whole state, after a rollback.
+    await db
+      .collection<SourceDoc>("sources")
+      .updateOne({ _id: "inmet" }, { $max: { lastSuccessAt: LATER } });
+    expect((await loadWarnings(db)).statewide).toBe(false);
+  });
+
   it("stores what both sources sent", async () => {
     expect(await collectWarnings(db, AT, feeds(inmet, cemaden))).toEqual({
       inmet: { ok: true },
@@ -169,6 +180,7 @@ describe.skipIf(!process.env.MONGODB_TEST_URI)("collectWarnings", () => {
     expect(await loadWarnings(db)).toEqual({
       inmet: never,
       cemaden: never,
+      statewide: false,
       items: [],
     });
   });

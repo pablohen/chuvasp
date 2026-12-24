@@ -129,6 +129,11 @@ export const NowResponseSchema = z.object({
     .object({
       inmet: SourceStatusSchema,
       cemaden: SourceStatusSchema,
+      /**
+       * Whether both last reads covered the state. Without it, only Greater
+       * São Paulo is known: the server or its data is from before that.
+       */
+      statewide: z.boolean().optional(),
       items: z.array(WarningSchema),
     })
     .optional(),

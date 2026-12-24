@@ -55,7 +55,7 @@ Indexes and collections are created by the first run that needs them. There are 
 | `GET /api/health`       | Bun version, region and whether MongoDB answers                 | None                                                 |
 | `POST /api/collect`     | Each collector's result. Needs `CRON_SECRET`                    | None                                                 |
 
-`GET /api/now?area=state` covers the whole state. Without the query, the answer has only the 39 cities of Greater São Paulo: tabs opened before December 2026 know no other city.
+`GET /api/now?area=state` covers the whole state. Without the query, the answer has only the 39 cities of Greater São Paulo: tabs opened before December 2026 know no other city. `warnings.statewide` says that the last INMET and Cemaden reads covered the state. While it isn't true, just after the release or after a rollback, the other regions say that their warnings weren't read, never that there are none.
 
 The station and flood routes refuse query strings, since each one would be a new CDN entry. Errors are never cached.
 

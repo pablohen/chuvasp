@@ -1,6 +1,7 @@
 import { CITIES } from "../area/cities";
 import type { LevelStation, RainSearch, Station } from "../rain/schemas";
-import { nearest, shortName } from "../rain/view";
+import { nearest, shortName, visibleStations } from "../rain/view";
+import type { RainWindow } from "../rain/windows";
 
 export type SearchItem =
   | { kind: "city"; code: string; name: string }
@@ -86,17 +87,25 @@ export function matchItems(
 }
 
 /**
- * What to say when a city without a rain station is chosen, or null: silence
- * would look like no rain. The distance is from the middle of its box.
+ * What to say when the map shows no rain station in a chosen city, or null:
+ * silence would look like no rain. The distance is from the middle of its box.
  */
-export function cityNote(code: string, stations: Station[]): string | null {
+export function cityNote(
+  code: string,
+  all: Station[],
+  w: RainWindow,
+): string | null {
   const city = CITIES.get(code);
+  const stations = visibleStations(all, w);
   if (!city || stations.some((s) => s.city === city.name)) return null;
   const [west, south, east, north] = city.bounds;
   const middle = { lat: (south + north) / 2, lon: (west + east) / 2 };
   const [closest] = nearest(stations, middle, 1);
   if (!closest) return null;
-  return `Nenhuma estação de chuva em ${city.name}. A mais próxima fica em ${closest.station.city}, a ${Math.round(closest.km)} km.`;
+  const where = `${closest.station.city}, a ${Math.round(closest.km)} km.`;
+  if (all.some((s) => s.city === city.name))
+    return `Em ${city.name}, só há o total de chuva de 24 h. Para períodos menores, a estação mais próxima fica em ${where}`;
+  return `Nenhuma estação de chuva em ${city.name}. A mais próxima fica em ${where}`;
 }
 
 /** The URL change that opens a found station. */

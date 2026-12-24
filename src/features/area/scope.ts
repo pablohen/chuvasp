@@ -8,17 +8,20 @@ export const inScope = (cityName: string, scope: Scope): boolean =>
 
 /**
  * The warnings that touch the scope, with only its cities, and the others as
- * they are.
+ * they are. The visitor's cities count too: one may be across a region's border.
  */
 export function warningsIn(
   items: Warning[],
   scope: Scope,
+  visitorCities: string[] = [],
 ): { here: Warning[]; elsewhere: Warning[] } {
   if (scope === "state") return { here: items, elsewhere: [] };
   const here: Warning[] = [];
   const elsewhere: Warning[] = [];
   for (const item of items) {
-    const cities = item.cities.filter((c) => CITIES.get(c)?.region === scope);
+    const cities = item.cities.filter(
+      (c) => CITIES.get(c)?.region === scope || visitorCities.includes(c),
+    );
     if (cities.length > 0) here.push({ ...item, cities });
     else elsewhere.push(item);
   }

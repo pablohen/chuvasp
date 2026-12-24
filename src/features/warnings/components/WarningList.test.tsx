@@ -26,21 +26,47 @@ const render = (
   warnings: Partial<NonNullable<NowResponse["warnings"]>>,
   selected?: string,
   scope: Scope = "grande-sao-paulo",
+  visitorCities: string[] = [],
 ) =>
   renderToStaticMarkup(
     <MantineProvider>
       <WarningList
-        warnings={{ inmet: ok, cemaden: ok, items: [], ...warnings }}
+        warnings={{
+          inmet: ok,
+          cemaden: ok,
+          items: [],
+          statewide: true,
+          ...warnings,
+        }}
         nowMs={NOW}
         selected={selected}
         onSelect={() => {}}
         scope={scope}
         onScope={() => {}}
+        visitorCities={visitorCities}
       />
     </MantineProvider>,
   );
 
 describe("WarningList", () => {
+  it("never says none for a region the last read didn't cover", () => {
+    const html = render({ statewide: undefined }, undefined, "campinas");
+    expect(html).not.toContain("Nenhum aviso");
+    expect(html).toContain("ainda não foram consultados");
+  });
+
+  it("lists a warning for a city beside the visitor as here", () => {
+    // Cajamar, in Greater São Paulo, seen from Jundiaí.
+    const items = [{ ...storm, cities: ["3509205"] }];
+    const html = render({ items }, undefined, "campinas", [
+      "3525904",
+      "3509205",
+    ]);
+    expect(html).toContain("Cajamar");
+    expect(html).not.toContain("Nenhum aviso");
+    expect(html).not.toContain("outras regiões");
+  });
+
   it("shows a warning in words, with its source", () => {
     const html = render({ items: [storm] });
     for (const text of [

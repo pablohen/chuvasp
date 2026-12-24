@@ -4,6 +4,9 @@ import { CITIES } from "./cities";
 /** Each city's outer borders by IBGE code, longitude first. */
 export type CityShapes = Record<string, [number, number][][]>;
 
+/** A stalled download must end, or it could never be tried again. */
+const TIMEOUT_MS = 30_000;
+
 let loading: Promise<CityShapes> | undefined;
 
 /**
@@ -12,7 +15,9 @@ let loading: Promise<CityShapes> | undefined;
  */
 export function loadCityShapes(): Promise<CityShapes> {
   // Not an import(): browsers may remember a failed one until a reload.
-  loading ??= fetch("/city-shapes.json").then((response) => {
+  loading ??= fetch("/city-shapes.json", {
+    signal: AbortSignal.timeout(TIMEOUT_MS),
+  }).then((response) => {
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     return response.json() as Promise<CityShapes>;
   });

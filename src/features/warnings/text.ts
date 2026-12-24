@@ -1,5 +1,9 @@
 import { CITIES } from "~/features/area/cities";
-import { type Scope, scopePhrase } from "~/features/area/regions";
+import {
+  DEFAULT_SCOPE,
+  type Scope,
+  scopePhrase,
+} from "~/features/area/regions";
 import type { NowResponse, Warning } from "~/features/rain/schemas";
 import { formatAgo, isStale } from "~/features/rain/view";
 import { shortMoment } from "~/lib/dates";
@@ -60,13 +64,18 @@ export function timesText(w: Warning, nowMs: number): string {
 
 /**
  * One message per source that can't be trusted right now: failing, never read
- * or last read too long ago. While there is one, "no warnings" is unknown.
+ * or last read too long ago. One more when they didn't cover the scope. While
+ * there is one, "no warnings" is unknown.
  */
 export function sourceProblems(
-  warnings: Pick<NonNullable<NowResponse["warnings"]>, "inmet" | "cemaden">,
+  warnings: Pick<
+    NonNullable<NowResponse["warnings"]>,
+    "inmet" | "cemaden" | "statewide"
+  >,
   nowMs: number,
+  scope: Scope,
 ): string[] {
-  return (["inmet", "cemaden"] as const).flatMap((id) => {
+  const failed = (["inmet", "cemaden"] as const).flatMap((id) => {
     const { failing, lastSuccessAt } = warnings[id];
     if (!failing && !isStale(lastSuccessAt, nowMs)) return [];
     const message = `Não foi possível consultar o ${SOURCE_NAMES[id]} agora.`;
@@ -74,20 +83,27 @@ export function sourceProblems(
       ? `${message} Última consulta: ${formatAgo(lastSuccessAt, nowMs)}.`
       : message;
   });
+  return warnings.statewide || scope === DEFAULT_SCOPE
+    ? failed
+    : [
+        ...failed,
+        "Os avisos de fora da Grande São Paulo ainda não foram consultados.",
+      ];
 }
 
 /**
  * What leads to the warnings from further up the panel. Null only when none is
- * in force and both sources were read recently.
+ * in force and both sources were read recently, for the scope too.
  */
 export function warningsLine(
   warnings: NonNullable<NowResponse["warnings"]>,
   nowMs: number,
+  scope: Scope,
 ): string | null {
   const count = warnings.items.filter(
     (w) => warningPhase(w, nowMs) === "active",
   ).length;
-  const unread = sourceProblems(warnings, nowMs).length > 0;
+  const unread = sourceProblems(warnings, nowMs, scope).length > 0;
   if (count === 0)
     return unread
       ? "Não foi possível consultar todos os avisos oficiais."

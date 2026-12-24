@@ -50,7 +50,7 @@ Before calling a change done, run the format check (`bun fmt --check`), lint, ty
 - Never add an id to `sources` in `/api/now`: tabs opened before levels and warnings accept only `"rain"`. New data goes in new optional fields.
 - River levels show a trend, never a flood level. Units and reference heights vary: give centimetres only when `changeCm` is known. A new id in `IN_METRES` needs evidence in its comment.
 - Word caveats so they can't pass for an all-clear: "O ChuvaSP não avalia o risco", not "Não indica risco".
-- "No warnings" may be said only when both INMET and Cemaden were read recently. One unreadable warning fails that source's whole read.
+- "No warnings" may be said only when both INMET and Cemaden were read recently, and, outside Greater São Paulo, only with `warnings.statewide`. One unreadable warning fails that source's whole read.
 - INMET and Cemaden times are Brasília time, except Cemaden's `atualizado`, which is UTC.
 
 ### Floods

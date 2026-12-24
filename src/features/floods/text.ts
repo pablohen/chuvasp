@@ -99,9 +99,12 @@ export const nearText = (count: number) =>
   `${count} ${many(count)} ${count === 1 ? "próximo" : "próximos"}`;
 
 export const AREAS_NOTE =
-  "Estimativa da Prefeitura para uma chuva que ocorre, em média, uma vez a cada 100 anos. Não mostra onde está alagado agora, e fora dela também pode alagar.";
+  "Só para a capital: estimativa da Prefeitura de São Paulo para uma chuva que ocorre, em média, uma vez a cada 100 anos. Não mostra onde está alagado agora, e fora dela também pode alagar.";
 /** While the source doesn't cover the whole city. */
 export const AREAS_LIMIT = "Só nas bacias já estudadas pela Prefeitura.";
+/** Outside Greater São Paulo, where an empty map would look like no risk. */
+export const AREAS_UNKNOWN_HERE =
+  "Nesta região não há estimativa: não se sabe onde pode alagar.";
 export const AREAS_FAILED =
   "Parte das áreas estimadas não carregou: o mapa está incompleto.";
 

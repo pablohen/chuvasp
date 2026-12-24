@@ -7,7 +7,13 @@ import {
   VisuallyHidden,
 } from "@mantine/core";
 import { CrosshairIcon, XIcon } from "@phosphor-icons/react";
-import { type ReactNode, type RefObject, useRef, useState } from "react";
+import {
+  type ReactNode,
+  type RefObject,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { flushSync } from "react-dom";
 import { FloodRow } from "~/features/floods/components/FloodRow";
 import { Fold } from "~/features/floods/components/Fold";
@@ -48,6 +54,7 @@ export function NearMe({
   result,
   onPosition,
   onClose,
+  cancel,
   above,
   buttonRef,
   window: w,
@@ -65,6 +72,8 @@ export function NearMe({
   onPosition: (position: Position, shapes: CityShapes | null) => void;
   /** Forgets the position. */
   onClose: () => void;
+  /** A change drops the answer still awaited: another place was chosen. */
+  cancel: number;
   /** What stays between the button and the results. */
   above?: ReactNode;
   /** The button, for whoever has to give the focus back. */
@@ -91,6 +100,10 @@ export function NearMe({
   const button = buttonRef ?? ownRef;
   /** The request whose answer still counts. */
   const request = useRef(0);
+  useEffect(() => {
+    request.current++;
+    setLocating(false);
+  }, [cancel]);
   const locate = () => {
     const id = ++request.current;
     if (!navigator.geolocation) return onPosition({ errorCode: 2 }, null);

@@ -12,12 +12,21 @@ describe("loadCityShapes", () => {
   afterEach(() => fetched.mockRestore());
 
   it("tries again after a failure, then keeps the borders", async () => {
+    // A stalled download, whose time runs out.
+    const timeout = spyOn(AbortSignal, "timeout");
+    timeout.mockImplementation(() => AbortSignal.abort(new Error("late")));
+    fetched.mockImplementation((async (_url: string, init?: RequestInit) => {
+      init?.signal?.throwIfAborted();
+      return Response.json({});
+    }) as unknown as typeof fetch);
+    await expect(loadCityShapes()).rejects.toThrow("late");
+    timeout.mockRestore();
     answer(500);
     await expect(loadCityShapes()).rejects.toThrow("HTTP 500");
     answer(200);
     expect(Object.keys(await loadCityShapes())).toHaveLength(645);
     await loadCityShapes();
-    expect(fetched).toHaveBeenCalledTimes(2);
+    expect(fetched).toHaveBeenCalledTimes(3);
   });
 });
 

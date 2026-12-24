@@ -45,7 +45,7 @@ async function collectSource(
       { ordered: false },
     );
   // Last: `loadWarnings` relies on the warnings being written first.
-  await recordSource(db, id, now, null);
+  await recordSource(db, id, now, null, { statewide: true });
   return { ok: true };
 }
 
@@ -104,6 +104,14 @@ export async function loadWarnings(
   return {
     inmet: status("inmet"),
     cemaden: status("cemaden"),
+    statewide: (["inmet", "cemaden"] as const).every((id) => {
+      const source = sources.find((s) => s._id === id);
+      return (
+        source?.lastSuccessAt &&
+        source.stateAt &&
+        source.stateAt >= source.lastSuccessAt
+      );
+    }),
     items: docs.map(
       ({ _id, startsAt, endsAt, firstSeenAt, lastSeenAt: _seen, ...rest }) => ({
         id: _id,

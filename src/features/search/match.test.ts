@@ -163,15 +163,31 @@ describe("cityNote", () => {
   ];
 
   it("says that a city has no station, and which is nearest", () => {
-    expect(cityNote("3517901", stations)).toBe(
+    expect(cityNote("3517901", stations, 1)).toBe(
       "Nenhuma estação de chuva em Guaraci. A mais próxima fica em Barretos, a 48 km.",
     );
   });
 
   it("says nothing of a city with one, or before the stations load", () => {
-    expect(cityNote("3509502", stations)).toBeNull();
-    expect(cityNote("3517901", [])).toBeNull();
-    expect(cityNote("3304557", stations)).toBeNull();
+    expect(cityNote("3509502", stations, 1)).toBeNull();
+    expect(cityNote("3517901", [], 1)).toBeNull();
+    expect(cityNote("3304557", stations, 1)).toBeNull();
+  });
+
+  it("says when a city's stations report only once a day", () => {
+    const daily = { ...at("d", "Guaraci", -20.5, -48.94), gap: 1440 };
+    const all = [...stations, daily];
+    expect(cityNote("3517901", all, 1)).toBe(
+      "Em Guaraci, só há o total de chuva de 24 h. Para períodos menores, a estação mais próxima fica em Barretos, a 48 km.",
+    );
+    expect(cityNote("3517901", all, 6)).toContain("só há o total de chuva");
+    expect(cityNote("3517901", all, 24)).toBeNull();
+  });
+
+  it("never names as nearest a station the map doesn't show", () => {
+    const daily = { ...at("d", "Olímpia", -20.74, -48.91), gap: 1440 };
+    expect(cityNote("3517901", [...stations, daily], 1)).toContain("Barretos");
+    expect(cityNote("3517901", [...stations, daily], 24)).toContain("Olímpia");
   });
 });
 

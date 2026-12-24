@@ -27,6 +27,7 @@ import {
   AREAS_FAILED,
   AREAS_LIMIT,
   AREAS_NOTE,
+  AREAS_UNKNOWN_HERE,
   NO_FLOOD_DATA,
 } from "~/features/floods/text";
 import { StationDetails } from "~/features/history/components/StationDetails";
@@ -216,7 +217,11 @@ function AreasSwitch({
   onShowAreas,
   areasFailed,
   onRetryAreas,
-}: Pick<Props, "showAreas" | "onShowAreas" | "areasFailed" | "onRetryAreas">) {
+  scope,
+}: Pick<
+  Props,
+  "showAreas" | "onShowAreas" | "areasFailed" | "onRetryAreas" | "scope"
+>) {
   const switchRef = useRef<HTMLInputElement>(null);
   return (
     <Stack gap={6}>
@@ -271,6 +276,7 @@ function AreasSwitch({
           <Text size="xs" c="dimmed">
             {AREAS_NOTE}
             {!WHOLE_CITY && ` ${AREAS_LIMIT}`}
+            {!hasFloods(scope) && ` ${AREAS_UNKNOWN_HERE}`}
           </Text>
         </Group>
       )}
@@ -377,6 +383,7 @@ export function RainPanel({
             items: warningsAt(data.warnings.items, visitorCities),
           },
           nowMs,
+          scope,
         )
       : null;
   const above = [
@@ -502,7 +509,12 @@ export function RainPanel({
                     selected={warning}
                     onSelect={onWarning}
                     scope={scope}
-                    onScope={onScope}
+                    onScope={(next) => {
+                      // Its button goes at once, and would take the focus.
+                      warningsRef.current?.focus({ preventScroll: true });
+                      onScope(next);
+                    }}
+                    visitorCities={visitorCities}
                   />
                   {/* Always there, or a screen reader may miss the message. */}
                   <div role="status">
@@ -575,7 +587,7 @@ export function RainPanel({
               />
             </>
           )}
-          <AreasSwitch {...areas} />
+          <AreasSwitch {...areas} scope={scope} />
           {full && (
             <Wettest
               data={full}

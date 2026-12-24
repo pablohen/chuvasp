@@ -52,6 +52,7 @@ const render = (
   renderToStaticMarkup(
     <MantineProvider>
       <NearMe
+        cancel={0}
         result={
           near && {
             kind: "ok",
