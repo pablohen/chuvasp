@@ -1,7 +1,7 @@
 import { z } from "zod";
 import {
   brasiliaTime,
-  metroOnly,
+  stateOnly,
   type ParsedWarning,
   severityOf,
 } from "./parsed";
@@ -38,7 +38,7 @@ function updatedAtMs(text: string): number {
 }
 
 /**
- * Cemaden's open alerts for the metro area. Usually there are none, so an
+ * Cemaden's open alerts for the state. Usually there are none, so an
  * empty list counts only when the feed is fresh. Throws otherwise.
  */
 export function parseCemaden(raw: unknown, now: Date): ParsedWarning[] {
@@ -48,7 +48,7 @@ export function parseCemaden(raw: unknown, now: Date): ParsedWarning[] {
   if (!(age <= MAX_AGE_MS))
     throw new Error(`CEMADEN: feed updated at "${atualizado}"`);
   return alertas.flatMap((a) => {
-    const cities = metroOnly([a.codibge]);
+    const cities = stateOnly([a.codibge]);
     if (a.status !== OPEN || cities.length === 0) return [];
     return {
       id: `cemaden:${a.cod_alerta}`,

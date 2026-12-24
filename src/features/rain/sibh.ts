@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { METRO_CITIES } from "./metro";
+import { CITIES, isNearCity } from "../area/cities";
 import { DAILY_GAP, type RainWindow } from "./windows";
 
 export type StationReading = {
@@ -27,13 +27,6 @@ export const rainUrl = (hours: RainWindow) =>
 /** Totals above these are a broken gauge, not rain. */
 const MAX_MM: Record<RainWindow, number> = { 1: 200, 6: 400, 24: 700 };
 
-/** Metro stations outside this box have a wrong position. */
-const inBox = (s: { latitude: number; longitude: number }) =>
-  s.latitude > -24.2 &&
-  s.latitude < -23.05 &&
-  s.longitude > -47.35 &&
-  s.longitude < -45.55;
-
 const ResponseSchema = z.object({ measurements: z.array(z.unknown()) });
 
 const coordinate = z
@@ -53,7 +46,7 @@ export const StationSchema = z.object({
 });
 type RawStation = z.infer<typeof StationSchema>;
 
-/** One window's metro stations by id. Throws on a strange response. */
+/** One window's stations in the state, by id. Throws on a strange response. */
 export function readWindow<T extends RawStation>(
   raw: unknown,
   hours: number,
@@ -65,8 +58,9 @@ export function readWindow<T extends RawStation>(
   for (const item of measurements) {
     const parsed = schema.safeParse(item);
     if (!parsed.success) malformed++;
-    else if (METRO_CITIES.has(parsed.data.cod_ibge)) {
-      if (inBox(parsed.data))
+    else if (CITIES.has(parsed.data.cod_ibge)) {
+      const { cod_ibge, latitude: lat, longitude: lon } = parsed.data;
+      if (isNearCity(cod_ibge, { lat, lon }))
         stations.set(parsed.data.station_prefix_id, parsed.data);
       else malformed++;
     }
@@ -77,7 +71,7 @@ export function readWindow<T extends RawStation>(
       `SIBH ${hours} h: ${malformed} of ${measurements.length} stations malformed`,
     );
   if (stations.size === 0)
-    throw new Error(`SIBH ${hours} h: no metro stations`);
+    throw new Error(`SIBH ${hours} h: no stations in the state`);
   return stations;
 }
 
@@ -90,7 +84,7 @@ function total(station: RawStation | undefined, hours: RainWindow) {
 }
 
 /**
- * Metro-area rain stations from SIBH's three windows. The 24-hour list
+ * The state's rain stations from SIBH's three windows. The 24-hour list
  * decides which stations exist; one absent from a shorter window was silent.
  * Throws when a response isn't what we expect, so callers never mistake a
  * broken source for a dry day.
@@ -113,7 +107,7 @@ export function parseRain(raw: Record<RainWindow, unknown>): StationReading[] {
       id,
       name: s.station_name.trim(),
       owner: s.station_owner,
-      city: METRO_CITIES.get(s.cod_ibge) ?? "",
+      city: CITIES.get(s.cod_ibge)?.name ?? "",
       lat: s.latitude,
       lon: s.longitude,
       gap: s.measurement_gap,

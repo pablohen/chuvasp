@@ -1,7 +1,7 @@
 import { z } from "zod";
 import {
   brasiliaTime,
-  metroOnly,
+  stateOnly,
   type ParsedWarning,
   plain,
   severityOf,
@@ -57,7 +57,7 @@ const ResponseSchema = z.object({
 });
 
 /**
- * INMET's warnings for the metro area. Throws if any warning is unreadable:
+ * INMET's warnings for the state. Throws if any warning is unreadable:
  * skipping it could hide a real one.
  */
 export function parseInmet(raw: unknown): ParsedWarning[] {
@@ -70,7 +70,7 @@ export function parseInmet(raw: unknown): ParsedWarning[] {
     if (!seen || w.id_sequencia > seen.id_sequencia) newest.set(w.id_aviso, w);
   }
   return [...newest.values()].flatMap((w) => {
-    const cities = metroOnly(w.geocodes);
+    const cities = stateOnly(w.geocodes);
     if (
       w.encerrado ||
       cities.length === 0 ||

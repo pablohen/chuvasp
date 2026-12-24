@@ -66,7 +66,7 @@ describe.skipIf(!process.env.MONGODB_TEST_URI)("collectRain", () => {
   it("stores a run", async () => {
     expect(await collectRain(db, AT, sibh())).toEqual({
       ok: true,
-      stations: 10,
+      stations: 12,
     });
     const [snapshot] = await snapshots();
     expect(snapshot?._id).toBe("2026-12-22T21:00Z");
@@ -93,7 +93,7 @@ describe.skipIf(!process.env.MONGODB_TEST_URI)("collectRain", () => {
     await collectRain(db, AT, sibh());
     await collectRain(db, AT, sibh());
     expect(await snapshots()).toHaveLength(1);
-    expect(await db.collection("stations").countDocuments()).toBe(10);
+    expect(await db.collection("stations").countDocuments()).toBe(12);
   });
 
   it("adds a snapshot in the next slot", async () => {

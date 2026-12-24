@@ -44,7 +44,7 @@ export const WarningSchema = z.object({
   /** 1 to 3, mildest first; `severityLabel` is the source's own word. */
   severity: z.union([z.literal(1), z.literal(2), z.literal(3)]),
   severityLabel: z.string(),
-  /** IBGE codes, metro area only. */
+  /** IBGE codes, the state's only. */
   cities: z.array(z.string()),
   startsAt: z.iso.datetime().nullable(),
   endsAt: z.iso.datetime().nullable(),

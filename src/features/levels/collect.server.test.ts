@@ -54,9 +54,9 @@ describe.skipIf(!process.env.MONGODB_TEST_URI)("collectLevels", () => {
   it("stores the stations", async () => {
     expect(await collectLevels(db, AT, sibh())).toEqual({
       ok: true,
-      stations: 10,
+      stations: 11,
     });
-    expect(await levels()).toHaveLength(10);
+    expect(await levels()).toHaveLength(11);
     const doc = await mercado();
     expect(doc).toMatchObject({
       city: "São Paulo",

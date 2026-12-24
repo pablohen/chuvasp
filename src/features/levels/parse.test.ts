@@ -2,6 +2,9 @@ import { describe, expect, it } from "bun:test";
 import levels1 from "./fixtures/levels-1h.json";
 import levels3 from "./fixtures/levels-3h.json";
 import levels24 from "./fixtures/levels-24h.json";
+import state1 from "./fixtures/state-1h.json";
+import state3 from "./fixtures/state-3h.json";
+import state24 from "./fixtures/state-24h.json";
 import { levelUrl, parseLevels } from "./parse";
 
 const real = { 1: levels1, 3: levels3, 24: levels24 };
@@ -42,11 +45,15 @@ describe("parseLevels", () => {
   const stations = parseLevels(real);
   const byId = new Map(stations.map((s) => [s.id, s]));
 
-  it("keeps metro stations only", () => {
-    expect([...byId.keys()].sort((a, b) => Number(a) - Number(b))).toEqual(
-      "44 52 60 92 109 161 826 828 33580 33767".split(" "),
-    );
-    expect(stations).toHaveLength(10);
+  it("keeps the whole state, without misplaced stations", () => {
+    const state = parseLevels({ 1: state1, 3: state3, 24: state24 });
+    // Not 14949, 33 km from its city, nor 35768, in Paraná.
+    expect(state.map((s) => [s.id, s.city]).sort()).toEqual([
+      ["277", "Ilha Solteira"],
+      ["33577", "Nazaré Paulista"],
+      ["35760", "Pedreira"],
+      ["841", "Piracicaba"],
+    ]);
   });
 
   it("reads a station", () => {
@@ -73,14 +80,18 @@ describe("parseLevels", () => {
     expect(byId.get("52")).toMatchObject({ trend: "steady", changeCm: null });
   });
 
-  it("shows centimetres from 50,000 to 100,000 only", () => {
-    const change = (value: number) =>
-      parseLevels(raw({ h24: [{ value }] }))[0]?.changeCm;
-    expect([49_999, 50_000, 100_000, 100_001].map(change)).toEqual([
-      null,
-      0,
-      0,
-      null,
+  it("shows centimetres for heights above sea level only", () => {
+    const read = (value: number) => {
+      const [s] = parseLevels(raw({ h24: [{ value }] }));
+      return [s?.trend, s?.changeCm];
+    };
+    // Ilha Solteira's dam sends 32,613: 326 m.
+    expect([9_999, 10_000, 32_613, 200_000, 200_001].map(read)).toEqual([
+      ["steady", null],
+      ["steady", 0],
+      ["steady", 0],
+      ["steady", 0],
+      ["steady", null],
     ]);
   });
 
@@ -95,7 +106,13 @@ describe("parseLevels", () => {
   });
 
   it("gives no trend to a station that reports in metres", () => {
-    expect(byId.get("33580")).toMatchObject({ trend: null, changeCm: null });
+    for (const id of ["33578", "33580", "33577", "35760"]) {
+      const same = [{ station_prefix_id: id, value: 1.07 }];
+      const [s] = parseLevels(
+        raw({ h1: same, h3: [{ ...same[0], qtd: "18" }], h24: same }),
+      );
+      expect(s).toMatchObject({ trend: null, changeCm: null });
+    }
   });
 
   it("gives no trend to a sensor that jumped", () => {
@@ -141,10 +158,10 @@ describe("parseLevels", () => {
     expect(() => parseLevels({ ...real, 1: "<html>" })).toThrow();
   });
 
-  it("throws when any window has no metro stations", () => {
+  it("throws when any window has no station in the state", () => {
     for (const window of ["h1", "h3", "h24"])
       expect(() => parseLevels(raw({ [window]: [] }))).toThrow(
-        "no metro stations",
+        "no stations in the state",
       );
   });
 
