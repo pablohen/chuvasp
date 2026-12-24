@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { SCOPES } from "../area/regions";
 
 const mm = z.number().nullable();
 
@@ -158,6 +159,8 @@ export const RainSearchSchema = z.object({
   flood: z.string().optional().catch(undefined),
   /** Floods are shown unless this hides them. */
   floods: z.literal(false).optional().catch(undefined),
+  /** Greater São Paulo unless this says otherwise. */
+  region: z.enum(SCOPES).optional().catch(undefined),
   /** The estimated flood areas. */
   areas: z.literal(true).optional().catch(undefined),
 });

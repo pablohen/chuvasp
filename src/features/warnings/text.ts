@@ -1,4 +1,5 @@
-import { METRO_CITIES } from "~/features/rain/metro";
+import { CITIES } from "~/features/area/cities";
+import { type Scope, scopePhrase } from "~/features/area/regions";
 import type { NowResponse, Warning } from "~/features/rain/schemas";
 import { formatAgo, isStale } from "~/features/rain/view";
 import { shortMoment } from "~/lib/dates";
@@ -12,14 +13,36 @@ export const SOURCE_NAMES: Record<Warning["source"], string> = {
 const LIST = new Intl.ListFormat("pt-BR");
 const MAX_NAMES = 3;
 
-export function areaText(cities: string[]): string {
-  if (cities.length === METRO_CITIES.size) return "Toda a Grande São Paulo";
-  if (cities.length > MAX_NAMES) return `${cities.length} municípios`;
-  return LIST.format(
-    cities
-      .map((code) => METRO_CITIES.get(code) ?? code)
-      .sort((a, b) => a.localeCompare(b, "pt-BR")),
+/** Where a warning applies, given the cities it has in the scope. */
+export function areaText(cities: string[], scope: Scope): string {
+  const listed = new Set(cities);
+  const whole = [...CITIES.values()].every(
+    ({ code, region }) =>
+      (scope !== "state" && region !== scope) || listed.has(code),
   );
+  if (whole)
+    return scope === "state"
+      ? `Todo ${scopePhrase(scope)}`
+      : `Toda ${scopePhrase(scope)}`;
+  const names = cities.flatMap((code) => CITIES.get(code)?.name ?? []);
+  if (cities.length > MAX_NAMES || names.length < cities.length)
+    return `${cities.length} municípios`;
+  return LIST.format(names.sort((a, b) => a.localeCompare(b, "pt-BR")));
+}
+
+export const noneText = (scope: Scope): string =>
+  `Nenhum aviso de chuva ou deslizamento em vigor para ${scopePhrase(scope)}.`;
+
+/** How many are in force outside the region shown; null for none. */
+export function elsewhereText(
+  warnings: Warning[],
+  nowMs: number,
+): string | null {
+  const count = warnings.filter(
+    (w) => warningPhase(w, nowMs) === "active",
+  ).length;
+  if (count === 0) return null;
+  return `${count} ${count === 1 ? "aviso" : "avisos"} em vigor em outras regiões do estado.`;
 }
 
 const moment = (iso: string) => shortMoment(new Date(iso));

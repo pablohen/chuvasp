@@ -1,7 +1,14 @@
 import { describe, expect, it } from "bun:test";
-import { METRO_CITIES } from "~/features/rain/metro";
+import { CITIES } from "~/features/area/cities";
 import type { SourceStatus, Warning } from "~/features/rain/schemas";
-import { areaText, sourceProblems, timesText, warningsLine } from "./text";
+import {
+  areaText,
+  elsewhereText,
+  noneText,
+  sourceProblems,
+  timesText,
+  warningsLine,
+} from "./text";
 
 const NOW = Date.parse("2026-12-23T21:00:00Z");
 const inmet: Warning = {
@@ -20,12 +27,58 @@ const cemaden: Warning = { ...inmet, source: "cemaden", endsAt: null };
 
 describe("areaText", () => {
   it("names up to three cities, then counts them", () => {
-    expect(areaText([...METRO_CITIES.keys()])).toBe("Toda a Grande São Paulo");
-    expect(areaText(["3550308"])).toBe("São Paulo");
-    expect(areaText(["3550308", "3547809", "3513801"])).toBe(
+    const text = (cities: string[]) => areaText(cities, "grande-sao-paulo");
+    expect(text(["3550308"])).toBe("São Paulo");
+    expect(text(["3550308", "3547809", "3513801"])).toBe(
       "Diadema, Santo André e São Paulo",
     );
-    expect(areaText([...METRO_CITIES.keys()].slice(0, 4))).toBe("4 municípios");
+    expect(text([...CITIES.keys()].slice(0, 4))).toBe("4 municípios");
+  });
+
+  it("names a whole region, or the state", () => {
+    const of = (region: string) =>
+      [...CITIES.values()]
+        .filter((c) => c.region === region)
+        .map((c) => c.code);
+    expect(areaText(of("grande-sao-paulo"), "grande-sao-paulo")).toBe(
+      "Toda a Grande São Paulo",
+    );
+    expect(areaText(of("campinas"), "campinas")).toBe(
+      "Toda a região de Campinas",
+    );
+    expect(areaText([...CITIES.keys()], "state")).toBe(
+      "Todo o estado de São Paulo",
+    );
+    // As many cities, but not the same ones.
+    const other = [...of("campinas").slice(1), "3550308"];
+    expect(areaText(other, "campinas")).toBe("87 municípios");
+  });
+
+  it("never shows a code it doesn't know", () => {
+    expect(areaText(["9999999", "3550308"], "state")).toBe("2 municípios");
+  });
+});
+
+describe("noneText", () => {
+  it("says where there is none", () => {
+    const none = "Nenhum aviso de chuva ou deslizamento em vigor para";
+    expect(noneText("campinas")).toBe(`${none} a região de Campinas.`);
+    expect(noneText("grande-sao-paulo")).toBe(`${none} a Grande São Paulo.`);
+    expect(noneText("state")).toBe(`${none} o estado de São Paulo.`);
+  });
+});
+
+describe("elsewhereText", () => {
+  it("counts those in force only", () => {
+    const later = { ...inmet, startsAt: "2026-12-24T01:00:00.000Z" };
+    expect(elsewhereText([], NOW)).toBeNull();
+    expect(elsewhereText([later], NOW)).toBeNull();
+    expect(elsewhereText([inmet, later], NOW)).toBe(
+      "1 aviso em vigor em outras regiões do estado.",
+    );
+    expect(elsewhereText([inmet, inmet, inmet], NOW)).toBe(
+      "3 avisos em vigor em outras regiões do estado.",
+    );
   });
 });
 

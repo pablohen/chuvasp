@@ -1,12 +1,13 @@
 import { describe, expect, it } from "bun:test";
 import { MantineProvider } from "@mantine/core";
 import { renderToStaticMarkup } from "react-dom/server";
+import type { Scope } from "~/features/area/regions";
 import type { NowResponse, Warning } from "~/features/rain/schemas";
 import { WarningList } from "./WarningList";
 
 const NOW = Date.parse("2026-12-23T21:00:00Z");
 const EMPTY =
-  "Nenhum aviso de chuva ou deslizamento do INMET ou do Cemaden para a região.";
+  "Nenhum aviso de chuva ou deslizamento em vigor para a Grande São Paulo.";
 const ok = { lastSuccessAt: "2026-12-23T20:45:00.000Z", failing: false };
 const storm: Warning = {
   id: "inmet:28963",
@@ -24,6 +25,7 @@ const storm: Warning = {
 const render = (
   warnings: Partial<NonNullable<NowResponse["warnings"]>>,
   selected?: string,
+  scope: Scope = "grande-sao-paulo",
 ) =>
   renderToStaticMarkup(
     <MantineProvider>
@@ -32,6 +34,8 @@ const render = (
         nowMs={NOW}
         selected={selected}
         onSelect={() => {}}
+        scope={scope}
+        onScope={() => {}}
       />
     </MantineProvider>,
   );
@@ -77,8 +81,51 @@ describe("WarningList", () => {
 
   it("says when none has started yet", () => {
     const html = render({ items: [later] });
-    expect(html).toContain("Nenhum aviso de chuva ou deslizamento em vigor.");
-    expect(html).not.toContain(EMPTY);
+    expect(html).toContain(EMPTY);
+    expect(html).toContain("Próximos avisos (1)");
+  });
+
+  describe("in a region", () => {
+    const bauru: Warning = { ...storm, cities: ["3506003", "3514502"] };
+    const NONE =
+      "Nenhum aviso de chuva ou deslizamento em vigor para a região de Campinas.";
+    const ELSEWHERE = "1 aviso em vigor em outras regiões do estado.";
+
+    it("says there is none here, and how many elsewhere", () => {
+      const html = render({ items: [bauru] }, undefined, "campinas");
+      expect(html).toContain(NONE);
+      expect(html).toContain(ELSEWHERE);
+      expect(html).not.toContain("Tempestade");
+    });
+
+    it("says nothing of none while a source fails", () => {
+      const failing = { ...ok, failing: true };
+      const html = render(
+        { inmet: failing, items: [bauru] },
+        undefined,
+        "campinas",
+      );
+      expect(html).not.toContain(NONE);
+      expect(html).toContain("Não foi possível consultar o INMET agora.");
+      expect(html).toContain(ELSEWHERE);
+    });
+
+    it("keeps a chosen warning from elsewhere, with all its cities", () => {
+      const html = render({ items: [bauru] }, bauru.id, "campinas");
+      expect(html).toContain("Bauru e Duartina");
+      expect(html).toContain('aria-pressed="true"');
+      // It isn't for this region, and is no longer one of the others.
+      expect(html).toContain(NONE);
+      expect(html).not.toContain(ELSEWHERE);
+    });
+
+    it("shows only the region's part of a wide warning", () => {
+      const wide = { ...bauru, cities: ["3506003", "3509502"] };
+      const html = render({ items: [wide] }, undefined, "campinas");
+      expect(html).toContain(">Campinas<");
+      expect(html).not.toContain("Bauru");
+      expect(html).not.toContain(NONE);
+    });
   });
 
   it("marks the chosen warning", () => {

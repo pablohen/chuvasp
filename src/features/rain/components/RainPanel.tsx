@@ -30,6 +30,7 @@ import { levelsProblem } from "~/features/levels/text";
 import { WarningList } from "~/features/warnings/components/WarningList";
 import { warningsLine } from "~/features/warnings/text";
 import { shortMoment } from "~/lib/dates";
+import type { Scope } from "~/features/area/regions";
 import { legend, type Scheme } from "../bands";
 import type { Flood, LevelStation, NowResponse, Station } from "../schemas";
 import {
@@ -141,6 +142,9 @@ type Props = {
   onShowAreas: (on: boolean) => void;
   areasFailed: boolean;
   onRetryAreas: () => void;
+  /** What the lists and the warnings are limited to. */
+  scope: Scope;
+  onScope: (scope: Scope) => void;
   warning: string | undefined;
   onWarning: (id: string | undefined) => void;
   showFloods: boolean;
@@ -316,6 +320,8 @@ export function RainPanel({
   nearMe,
   nearOpen,
   chosenFlood,
+  scope,
+  onScope,
   warning,
   onWarning,
   showFloods,
@@ -448,6 +454,8 @@ export function RainPanel({
                     nowMs={nowMs}
                     selected={warning}
                     onSelect={onWarning}
+                    scope={scope}
+                    onScope={onScope}
                   />
                 </section>
               )}

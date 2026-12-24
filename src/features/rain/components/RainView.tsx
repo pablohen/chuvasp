@@ -10,6 +10,7 @@ import {
 } from "~/features/floods/text";
 import { SearchBox } from "~/features/search/components/SearchBox";
 import { warningPhase } from "~/features/warnings/active";
+import { DEFAULT_SCOPE, type Scope } from "~/features/area/regions";
 import { AppHeader } from "~/lib/app-header";
 import { type Position, resolveNearMe } from "../near-me";
 import {
@@ -77,6 +78,9 @@ export function RainView({ search, onSearchChange }: Props) {
     (item) =>
       item.id === search.warning && warningPhase(item, nowMs) !== "ended",
   );
+  const scope = search.region ?? DEFAULT_SCOPE;
+  const setScope = (next: Scope) =>
+    onSearchChange({ region: next === DEFAULT_SCOPE ? undefined : next });
   const items = useMemo(() => searchItems(all, allLevels), [all, allLevels]);
   const [focus, setFocus] = useState<{
     bounds: [number, number, number, number];
@@ -214,6 +218,8 @@ export function RainView({ search, onSearchChange }: Props) {
             }
             areasFailed={areasFailed}
             onRetryAreas={() => setAreasAttempt((n) => n + 1)}
+            scope={scope}
+            onScope={setScope}
             warning={warning?.id}
             onWarning={(id) => onSearchChange({ warning: id })}
             showFloods={search.floods !== false}

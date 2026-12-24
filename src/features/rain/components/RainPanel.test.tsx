@@ -47,6 +47,8 @@ const render = (props: Partial<Areas> = {}) =>
         onShowAreas={() => {}}
         areasFailed={false}
         onRetryAreas={() => {}}
+        scope="grande-sao-paulo"
+        onScope={() => {}}
         warning={undefined}
         onWarning={() => {}}
         showFloods

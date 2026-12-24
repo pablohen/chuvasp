@@ -4,9 +4,18 @@ import {
   WarningIcon,
   WarningOctagonIcon,
 } from "@phosphor-icons/react";
+import type { Scope } from "~/features/area/regions";
+import { warningsIn } from "~/features/area/scope";
 import type { NowResponse, Warning } from "~/features/rain/schemas";
 import { sortWarnings, warningPhase } from "../active";
-import { areaText, SOURCE_NAMES, sourceProblems, timesText } from "../text";
+import {
+  areaText,
+  elsewhereText,
+  noneText,
+  SOURCE_NAMES,
+  sourceProblems,
+  timesText,
+} from "../text";
 
 /** Shape and colour both change; the severity is also always in words. */
 const SEVERITY = {
@@ -17,11 +26,13 @@ const SEVERITY = {
 
 function WarningRow({
   warning: w,
+  scope,
   nowMs,
   selected,
   onSelect,
 }: {
   warning: Warning;
+  scope: Scope;
   nowMs: number;
   selected: boolean;
   onSelect: (id: string | undefined) => void;
@@ -50,7 +61,7 @@ function WarningRow({
           <Text size="sm" fw={600}>
             {w.severityLabel}: {w.event}
           </Text>
-          <Text size="xs">{areaText(w.cities)}</Text>
+          <Text size="xs">{areaText(w.cities, scope)}</Text>
           <Text size="xs" c="dimmed">
             {timesText(w, nowMs)} · {SOURCE_NAMES[w.source]}
           </Text>
@@ -60,21 +71,36 @@ function WarningRow({
   );
 }
 
-/** Official warnings; choosing one shows its area, choosing it again hides it. */
+/**
+ * The scope's official warnings, and how many there are elsewhere; choosing
+ * one shows its area, choosing it again hides it.
+ */
 export function WarningList({
   warnings,
   nowMs,
   selected,
   onSelect,
+  scope,
+  onScope,
 }: {
   warnings: NonNullable<NowResponse["warnings"]>;
   nowMs: number;
   selected: string | undefined;
   onSelect: (id: string | undefined) => void;
+  scope: Scope;
+  onScope: (scope: Scope) => void;
 }) {
-  const items = sortWarnings(warnings.items, nowMs);
+  const { here, elsewhere } = warningsIn(warnings.items, scope);
+  // A chosen one is on the map, so it stays in the list wherever it is.
+  const chosen = elsewhere.filter((w) => w.id === selected);
+  const others = elsewhereText(
+    elsewhere.filter((w) => w.id !== selected),
+    nowMs,
+  );
+  const items = sortWarnings([...here, ...chosen], nowMs);
   const active = items.filter((w) => warningPhase(w, nowMs) === "active");
   const upcoming = items.filter((w) => warningPhase(w, nowMs) !== "active");
+  const noneHere = !here.some((w) => warningPhase(w, nowMs) === "active");
   const problems = sourceProblems(warnings, nowMs);
   const rows = (list: Warning[], label: string) => (
     <Stack component="ul" gap={0} m={0} p={0} aria-label={label}>
@@ -82,6 +108,7 @@ export function WarningList({
         <li key={w.id} style={{ listStyle: "none" }}>
           <WarningRow
             warning={w}
+            scope={scope}
             nowMs={nowMs}
             selected={w.id === selected}
             onSelect={onSelect}
@@ -95,21 +122,19 @@ export function WarningList({
       <Title order={2} size="h6">
         Avisos oficiais
       </Title>
+      {noneHere && problems.length === 0 && (
+        <Text size="sm" c="dimmed">
+          {noneText(scope)}
+        </Text>
+      )}
       {active.length > 0 && rows(active, "Avisos em vigor")}
       {upcoming.length > 0 && (
-        <>
-          {active.length === 0 && problems.length === 0 && (
-            <Text size="sm" c="dimmed">
-              Nenhum aviso de chuva ou deslizamento em vigor.
-            </Text>
-          )}
-          <details open={upcoming.some((w) => w.id === selected) || undefined}>
-            <Text component="summary" size="sm" py={6}>
-              Próximos avisos ({upcoming.length})
-            </Text>
-            {rows(upcoming, "Próximos avisos")}
-          </details>
-        </>
+        <details open={upcoming.some((w) => w.id === selected) || undefined}>
+          <Text component="summary" size="sm" py={6}>
+            Próximos avisos ({upcoming.length})
+          </Text>
+          {rows(upcoming, "Próximos avisos")}
+        </details>
       )}
       {problems.map((problem) => (
         <Group key={problem} gap={6} wrap="nowrap" align="flex-start">
@@ -124,11 +149,15 @@ export function WarningList({
           </Text>
         </Group>
       ))}
-      {items.length === 0 && problems.length === 0 && (
-        <Text size="sm" c="dimmed">
-          Nenhum aviso de chuva ou deslizamento do INMET ou do Cemaden para a
-          região.
-        </Text>
+      {others && (
+        <UnstyledButton py={6} onClick={() => onScope("state")}>
+          <Text size="sm" fw={600}>
+            {others}{" "}
+            <Text span inherit td="underline">
+              Ver todo o estado
+            </Text>
+          </Text>
+        </UnstyledButton>
       )}
     </Stack>
   );
