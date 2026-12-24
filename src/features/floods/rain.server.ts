@@ -73,7 +73,10 @@ async function missingDay(
   return null;
 }
 
-/** Every reading of these gauges around the day; throws if a request fails. */
+/**
+ * Every reading of these gauges around the day. Throws if a request fails, or
+ * when none of them has readings.
+ */
 async function readGauges(
   ids: string[],
   day: string,
@@ -93,10 +96,8 @@ async function readGauges(
       fetcher,
       1,
     );
-    const found = parseReadings(raw);
-    if ((raw as { measurements: unknown[] }).measurements.length === 0)
-      throw new Error("SIBH readings: none for a whole request");
-    for (const [id, rows] of found) readings.set(id, rows);
+    // It may be empty: on an old day, some gauges didn't exist yet.
+    for (const [id, rows] of parseReadings(raw)) readings.set(id, rows);
   };
   const requests: string[][] = [];
   for (let i = 0; i < ids.length; i += PER_REQUEST)

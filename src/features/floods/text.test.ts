@@ -230,4 +230,24 @@ describe("floodRainText", () => {
       "Entre 8:31 e 11:31, a estação Córrego Itaquera, a 0,6 km, não registrou chuva.",
     );
   });
+
+  it("never says 0,0 km", () => {
+    const near = { ...rain, km: 0.0999 };
+    const dry = { ...near, mm: 0 };
+    expect(floodRainText(near, "intersection")).toBe(
+      "Entre 8:31 e 11:31, choveu 50 mm na estação Córrego Itaquera, a menos de 100 m.",
+    );
+    expect(floodRainText(dry, "intersection")).toBe(
+      "Entre 8:31 e 11:31, a estação Córrego Itaquera, a menos de 100 m, não registrou chuva.",
+    );
+    expect(floodRainText(near, "street")).toBe(
+      "Entre 8:31 e 11:31, choveu 50 mm na estação Córrego Itaquera, perto dessa rua.",
+    );
+    expect(floodRainText(dry, "street")).toBe(
+      "Entre 8:31 e 11:31, a estação Córrego Itaquera, perto dessa rua, não registrou chuva.",
+    );
+    expect(floodRainText({ ...rain, km: 0.1 }, "intersection")).toContain(
+      "a 0,1 km.",
+    );
+  });
 });

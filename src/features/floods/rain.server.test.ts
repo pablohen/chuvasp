@@ -245,7 +245,41 @@ describe.skipIf(!process.env.MONGODB_TEST_URI)("collectFloodRain", () => {
     expect(items[`${DAY}|R A`]?.mm).toBe(0);
   });
 
-  it("fails when a request comes back empty or no gauge is known", async () => {
+  it("stores a day when one request has no readings", async () => {
+    // The last request's gauges, as if they didn't exist yet.
+    await store25();
+    const mmOf = (id: string) => (Number(id) >= 20 ? null : 1);
+    const asked: Ask[] = [];
+    expect((await collectFloodRain(db, NOW, sibh(asked, mmOf))).ok).toBe(true);
+    expect(asked.at(-1)?.ids).toEqual(["20", "21", "22", "23", "24"]);
+    const doc = await stored();
+    expect(doc?.failedAt).toBeNull();
+    expect(Object.keys(doc?.items ?? {})).toHaveLength(20);
+    expect(doc?.items[`${DAY}|R 20`]).toBeUndefined();
+  });
+
+  it("fails when every request is empty", async () => {
+    await store25();
+    const asked: Ask[] = [];
+    const empty = sibh(asked, () => null);
+    expect((await collectFloodRain(db, NOW, empty)).ok).toBe(false);
+    expect(asked).toHaveLength(3);
+    expect(await stored()).toMatchObject({ failedAt: NOW, items: {} });
+  });
+
+  it("fails when a response is malformed", async () => {
+    await store25();
+    const good = sibh();
+    let calls = 0;
+    const strange = (async (url: string) =>
+      ++calls === 3
+        ? Response.json({ error: "?" })
+        : good(url)) as unknown as typeof fetch;
+    expect((await collectFloodRain(db, NOW, strange)).ok).toBe(false);
+    expect(await stored()).toMatchObject({ failedAt: NOW, items: {} });
+  });
+
+  it("fails when no gauge has readings or none is known", async () => {
     await store([flood(DAY, "R A")]);
     expect(
       (

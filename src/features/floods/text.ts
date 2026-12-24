@@ -80,7 +80,13 @@ export function floodRainText(
   const clock = (iso: string) => SHORT_CLOCK.format(new Date(iso));
   const when = `Entre ${clock(from)} e ${clock(to)}`;
   // Along a street, the distance is to its nearest point.
-  const away = `a ${KM.format(km)} km${precision === "street" ? " ou mais" : ""}`;
+  const street = precision === "street";
+  const away =
+    km < 0.1
+      ? street
+        ? "perto dessa rua"
+        : "a menos de 100 m"
+      : `a ${KM.format(km)} km${street ? " ou mais" : ""}`;
   return mm === 0
     ? `${when}, a estação ${station}, ${away}, não registrou chuva.`
     : `${when}, choveu ${MM.format(mm)} mm na estação ${station}, ${away}.`;
