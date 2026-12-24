@@ -44,23 +44,18 @@ async function missingDay(db: Db, now: Date): Promise<string | null> {
   return null;
 }
 
-/** The jobs' results, two at a time; after a failure no other one starts. */
+/**
+ * The jobs' results, two started together at a time; after a failure no more
+ * start.
+ */
 async function inPairs<T>(jobs: (() => Promise<T>)[]): Promise<T[]> {
   const results: T[] = [];
-  let next = 0;
-  let failed = false;
-  const work = async () => {
-    while (!failed && next < jobs.length) {
-      const i = next++;
-      try {
-        results[i] = await jobs[i]!();
-      } catch (err) {
-        failed = true;
-        throw err;
-      }
-    }
-  };
-  await Promise.all([work(), work()]);
+  for (let i = 0; i < jobs.length; i += 2) {
+    const pair = jobs.slice(i, i + 2).map((job) => job());
+    // Waits for both, so no request outlives the run.
+    await Promise.allSettled(pair);
+    results.push(...(await Promise.all(pair)));
+  }
   return results;
 }
 
@@ -76,23 +71,28 @@ async function readDay(
   fetcher: typeof fetch,
 ): Promise<DayTotal[]> {
   const usual = dayWindows(day, now);
-  const bodies = await inPairs(
-    [...usual, ...dayWindows(day, now, true)].map(
+  const late = dayWindows(day, now, true);
+  const [start, end] = [usual[0]!, usual.at(-1)!];
+  const between = usual.slice(1, -1);
+  // A total is its first window minus its last: a reading SIBH took in between
+  // the two requests would make it wrong, so they start together.
+  const [first, last, lateFirst, lateLast, ...quarters] = await inPairs(
+    [start, end, ...late, ...between].map(
       (hours) => () =>
         fetchJson(rainUrl(hours), `SIBH ${hours.toFixed(1)} h`, fetcher),
     ),
   );
   const unknown = new Set(
-    [...readWindow(bodies[0], 24, StationSchema).values()]
+    [...readWindow(first, Math.round(start), StationSchema).values()]
       .filter((s) => s.station_owner === "INMET")
       .map((s) => s.station_prefix_id)
       .filter((id) => !known.has(id)),
   );
   const readings = [
-    ...parseDay(bodies.slice(0, usual.length)).filter(
+    ...parseDay([first, ...quarters, last], usual).filter(
       ({ id }) => !early.has(id) && !unknown.has(id),
     ),
-    ...parseDay(bodies.slice(usual.length)).filter(({ id }) => early.has(id)),
+    ...parseDay([lateFirst, lateLast], late).filter(({ id }) => early.has(id)),
   ];
   if (!readings.length) throw new Error("no station with a total");
   return readings;

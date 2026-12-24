@@ -186,8 +186,19 @@ describe.skipIf(!process.env.MONGODB_TEST_URI)("collectRainDays", () => {
   it("asks for no more windows once one has failed", async () => {
     const asked: number[] = [];
     await collectRainDays(db, AT, failing(dayWindows(YESTERDAY, AT)[0], asked));
-    // Those already asked beside it and its retry, never all 7.
-    expect(asked.length).toBeLessThan(7);
+    // It, the one asked with it, and its retry.
+    expect(asked).toHaveLength(3);
+  });
+
+  it("asks for each pair of ends together, before the quarters", async () => {
+    const asked: number[] = [];
+    await collectRainDays(db, AT, sibh(YESTERDAY, AT, asked));
+    const [start, , , , end] = dayWindows(YESTERDAY, AT);
+    expect(asked.slice(0, 4)).toEqual([
+      start!,
+      end!,
+      ...dayWindows(YESTERDAY, AT, true),
+    ]);
   });
 
   it("asks for at most 2 windows at a time", async () => {
@@ -216,8 +227,9 @@ describe.skipIf(!process.env.MONGODB_TEST_URI)("collectRainDays", () => {
       skipped += 10_000;
       return good(url);
     }) as unknown as typeof fetch;
-    const result = await collectRainDays(db, AT, slow);
-    clock.mockRestore();
+    const result = await collectRainDays(db, AT, slow).finally(() =>
+      clock.mockRestore(),
+    );
     expect(result).toEqual({ ok: false, day: YESTERDAY });
     expect(asked).toHaveLength(3);
     expect(await days()).toEqual([]);
@@ -243,6 +255,8 @@ describe.skipIf(!process.env.MONGODB_TEST_URI)("collectRainDays", () => {
     await store("2026-12-23", 10);
     await store("2026-11-30", 50);
     await collectRainDays(db, AT, sibh(YESTERDAY, AT));
+    // As if storing the day had failed after the month: it is read again.
+    await db.collection<RainDayDoc>("rainDays").deleteOne({ _id: YESTERDAY });
     await collectRainDays(db, AT, sibh(YESTERDAY, AT));
     expect(await months()).toEqual([
       {

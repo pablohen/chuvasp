@@ -45,11 +45,13 @@ const MAX_DAY_MM = 700;
 /**
  * The stations with a trustworthy total for the day; the others are absent.
  * `windows` go from the day's start to its end; with more than those two, a
- * station must also be heard between each pair.
+ * station must also be heard between each pair. `hours`, each window's, only
+ * label errors.
  */
-export function parseDay(windows: unknown[]): DayTotal[] {
-  // `readWindow` uses the hours only to label its errors.
-  const read = windows.map((window) => readWindow(window, 24, DaySchema));
+export function parseDay(windows: unknown[], hours: number[] = []): DayTotal[] {
+  const read = windows.map((window, i) =>
+    readWindow(window, Number((hours[i] ?? 24).toFixed(1)), DaySchema),
+  );
   return [...read[0]!].flatMap(([id, first]) => {
     const seen = read.map((window) => window.get(id));
     const counts = seen.map((s) => s?.qtd ?? 0);
@@ -79,43 +81,79 @@ export type MonthTotal = {
 };
 
 const NEIGHBOURS = 3;
-/** A gauge under this share of its neighbours' rain may be clogged. */
+/** How many of the neighbours must speak against a gauge. */
+const AGAINST = 2;
+/** A neighbour must have this share of the station's days. */
+const SHARED_DAYS = 0.8;
+/** A gauge under this share of a neighbour's rain may be clogged. */
 const SUSPECT_SHARE = 0.2;
 /** Under this much rain around it, a low gauge proves nothing. */
 const SUSPECT_MIN_MM = 20;
 
+type Point = { lat: number; lon: number };
+/** A station's rain, by the day's index in the month. */
+type Station = { days: (number | undefined)[]; count: number; point?: Point };
+
+const tenths = (mm: number) => Math.round(mm * 10) / 10;
+
+/** Whether two of its three nearest neighbours measured far more than it. */
+function isSuspect(station: Station, others: Station[]): boolean {
+  const { days, count, point } = station;
+  if (!point) return false;
+  const nearest: { km: number; other: Station }[] = [];
+  for (const other of others) {
+    if (other === station || !other.point) continue;
+    const km = distanceKm(point, other.point);
+    if (nearest.length === NEIGHBOURS && km >= nearest.at(-1)!.km) continue;
+    // Only now: it is far dearer than the distance.
+    let shared = 0;
+    days.forEach((mm, day) => {
+      if (mm !== undefined && other.days[day] !== undefined) shared++;
+    });
+    if (shared < SHARED_DAYS * count) continue;
+    nearest.push({ km, other });
+    nearest.sort((a, b) => a.km - b.km);
+    nearest.length = Math.min(nearest.length, NEIGHBOURS);
+  }
+  if (nearest.length < NEIGHBOURS) return false;
+  const against = nearest.filter(({ other }) => {
+    let own = 0;
+    let theirs = 0;
+    days.forEach((mm, day) => {
+      const their = other.days[day];
+      if (mm === undefined || their === undefined) return;
+      own += mm;
+      theirs += their;
+    });
+    return (
+      tenths(theirs) >= SUSPECT_MIN_MM &&
+      tenths(own) < SUSPECT_SHARE * tenths(theirs)
+    );
+  });
+  return against.length >= AGAINST;
+}
+
 export function addUp(
   days: DayTotal[][],
-  at: Map<string, { lat: number; lon: number }>,
+  at: Map<string, Point>,
 ): MonthTotal[] {
-  const sums = new Map<string, { mm: number; days: number }>();
-  for (const { id, mm } of days.flat()) {
-    const sum = sums.get(id) ?? { mm: 0, days: 0 };
-    sums.set(id, { mm: sum.mm + mm, days: sum.days + 1 });
-  }
-  const placed = [...sums].flatMap(([id, sum]) => {
-    const point = at.get(id);
-    return point ? [{ id, point, perDay: sum.mm / sum.days }] : [];
-  });
-  return [...sums].map(([id, sum]) => {
-    const point = at.get(id);
-    let suspect = false;
-    if (point) {
-      const nearest = placed
-        .filter((other) => other.id !== id)
-        .map((other) => ({
-          km: distanceKm(point, other.point),
-          perDay: other.perDay,
-        }))
-        .sort((a, b) => a.km - b.km)
-        .slice(0, NEIGHBOURS);
-      if (nearest.length === NEIGHBOURS) {
-        const median = nearest.map((n) => n.perDay).sort((a, b) => a - b)[1]!;
-        suspect =
-          sum.mm / sum.days < SUSPECT_SHARE * median &&
-          median * sum.days >= SUSPECT_MIN_MM;
+  const stations = new Map<string, Station>();
+  days.forEach((readings, day) => {
+    for (const { id, mm } of readings) {
+      let station = stations.get(id);
+      if (!station) {
+        station = { days: [], count: 0, point: at.get(id) };
+        stations.set(id, station);
       }
+      station.days[day] = mm;
+      station.count++;
     }
-    return { id, mm: Math.round(sum.mm * 10) / 10, days: sum.days, suspect };
   });
+  const all = [...stations.values()];
+  return [...stations].map(([id, station]) => ({
+    id,
+    mm: tenths(station.days.reduce<number>((sum, mm) => sum + (mm ?? 0), 0)),
+    days: station.count,
+    suspect: isSuspect(station, all),
+  }));
 }

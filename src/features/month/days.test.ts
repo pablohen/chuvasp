@@ -122,6 +122,10 @@ describe("parseDay", () => {
   it("throws on a strange response", () => {
     expect(() => parseDay([{}, short])).toThrow();
     expect(() => parseDay([long, {}, short])).toThrow();
+    const nowhere = { measurements: [] };
+    expect(() => parseDay([long, nowhere], [26.33333, 2.33333])).toThrow(
+      "SIBH 2.3 h",
+    );
   });
 });
 
@@ -148,16 +152,81 @@ describe("addUp", () => {
     expect(suspects([day({ a: 3, b: 20, c: 25, d: 30 })])).toEqual(["a"]);
   });
 
-  it("compares rain per day, over the station's own days", () => {
-    const wet = day({ b: 10, c: 10, d: 10 });
-    // Two days of 10 mm make 20; a station with one day expects only 10.
-    expect(suspects([[...wet, { id: "a", mm: 0 }], wet])).toEqual([]);
-    expect(
-      suspects([
-        [...wet, { id: "a", mm: 0 }],
-        [...wet, { id: "a", mm: 0 }],
+  /** 30 days of each station's rain; a number is the same every day. */
+  const month = (mm: Record<string, number | Record<number, number>>) =>
+    Array.from({ length: 30 }, (_, i) =>
+      Object.entries(mm).flatMap(([id, rain]) => {
+        const value = typeof rain === "number" ? rain : rain[i];
+        return value === undefined ? [] : [{ id, mm: value }];
+      }),
+    );
+
+  it("doesn't suspect a gauge because of neighbours with few days", () => {
+    // Their 40 mm in one day would be a far higher mean than its 3 mm.
+    expect(suspects(month({ a: 3, b: { 4: 40 }, c: { 9: 40 }, d: 3 }))).toEqual(
+      [],
+    );
+  });
+
+  it("suspects a gauge at 0 among three wet ones heard all month", () => {
+    expect(suspects(month({ a: 0, b: 3, c: 3, d: 3 }))).toEqual(["a"]);
+  });
+
+  it("needs two of the three to speak against a gauge", () => {
+    // "a" and "d" are dry, so each has two wet neighbours and a dry one.
+    expect(suspects(month({ a: 0, b: 3, c: 3, d: 0 }))).toEqual(["a", "d"]);
+    // Here each dry gauge has one wet neighbour and two dry ones.
+    expect(suspects(month({ a: 0, b: 3, c: 0, d: 0 }))).toEqual([]);
+  });
+
+  it("compares only the days both have", () => {
+    // "a" missed the 6 days on which alone it rained around it.
+    const days = Object.fromEntries(
+      Array.from({ length: 30 }, (_, i) => [i, i < 6 ? 10 : 0]),
+    );
+    const heard = Object.fromEntries(
+      Array.from({ length: 24 }, (_, i) => [i + 6, 0]),
+    );
+    expect(suspects(month({ a: heard, b: days, c: days, d: days }))).toEqual(
+      [],
+    );
+  });
+
+  it("passes over a near station heard under 80% of the days", () => {
+    const at = new Map(
+      ["a", "b", "c", "d", "e"].map((id, i) => [
+        id,
+        { lat: -23, lon: -46 - i / 100 },
       ]),
-    ).toEqual(["a"]);
+    );
+    const some = (n: number) =>
+      Object.fromEntries(Array.from({ length: n }, (_, i) => [i, 0]));
+    // With 24 of 30 days "b" counts, and only it and "c" are dry; with 23, "e"
+    // takes its place.
+    const flags = (n: number) =>
+      addUp(month({ a: 0, b: some(n), c: 0, d: 3, e: 3 }), at).find(
+        (s) => s.id === "a",
+      )?.suspect;
+    expect(flags(24)).toBe(false);
+    expect(flags(23)).toBe(true);
+  });
+
+  it("takes well under a second for a month of the state", () => {
+    const ids = Array.from({ length: 1100 }, (_, i) => String(i));
+    const places = new Map(
+      ids.map((id, i) => [
+        id,
+        { lat: -25 + (i % 33) / 7, lon: -53 + Math.floor(i / 33) / 4 },
+      ]),
+    );
+    const days = Array.from({ length: 31 }, (_, d) =>
+      ids.map((id, i) => ({ id, mm: (i * 7 + d) % 30 })),
+    );
+    const started = performance.now();
+    expect(addUp(days, places)).toHaveLength(1100);
+    const ms = performance.now() - started;
+    console.log(`addUp, 1100 stations x 31 days: ${ms.toFixed(0)} ms`);
+    expect(ms).toBeLessThan(1000);
   });
 
   it("trusts a dry month among dry neighbours", () => {
