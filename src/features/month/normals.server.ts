@@ -87,6 +87,8 @@ export function usualAt(
   at: Point,
   month: number,
 ): { mm: number; rough: boolean } | null {
+  if (!Number.isInteger(month) || month < 1 || month > 12)
+    throw new RangeError(`no month ${month}`);
   stored ??= load();
   return usualIn(stored, at, month);
 }
